@@ -1,0 +1,25 @@
+# Artefatos de execucao
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Credenciais
+.env
+.env.*
+*.env
+
+# Audio e cache gerados pela HUD
+hud_audio/
+hud_cache.json
+memoria.db
+logs/
+*.log
+
+# Sistema
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# Arquivo morto (versoes antigas)
+legado/

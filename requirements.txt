@@ -1,0 +1,29 @@
+# Base do J.A.R.V.I.S.
+# Versoes conferidas na maquina do Senhor em 12/12/2026.
+
+# HUD (hud_jarvis.py)
+flask==3.1.3
+pywebview==6.2.1
+psutil==5.9.8
+edge-tts==7.4.2
+google-genai==3.7.0
+numpy==2.4.6
+faster-whisper==1.2.1
+openwakeword==0.6.0
+onnxruntime==1.32.0
+huggingface-hub==2.5.0
+groq==1.7.0
+litellm==1.81.10
+
+# Servidor local (opcional; sem ele a HUD usa o servidor de desenvolvimento do Flask)
+waitress>=3.0
+
+# Scripts de voz e e-mail
+sounddevice==0.5.6
+scipy==1.18.1
+SpeechRecognition==3.18.0
+pygame==2.6.1
+requests==2.32.5
+
+# FFmpeg nao e pacote Python: instale pelo WinGet (winget install Gyan.FFmpeg)
+# e confirme com "ffmpeg -version".
