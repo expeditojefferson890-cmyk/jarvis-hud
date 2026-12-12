@@ -3,24 +3,35 @@
 Uso:
     python hud_jarvis.py
 
-Modos de entrada:
-    - Ouvido (backend sempre ativo): FFmpeg + VAD + SpeechRecognition (Google).
-      Por padrao o modo de escuta continua (sem exigir a wake word); o botao MIC
-      liga/desliga o microfone e o modo contínuo.
+Modos de entrada (simultaneos):
+    - Ouvido local (backend sempre ativo): FFmpeg (DirectShow) + openWakeWord
+      ("hey_jarvis") + faster-whisper em portugues, mesmo pipeline do voz.py.
+      Por padrao so transcreve depois da wake word; o botao MIC liga o modo
+      continuo, que transcreve qualquer fala sem exigir "Jarvis".
+      Barge-in: falar enquanto o Jarvis responde interrompe a voz na hora.
     - Texto: campo de digitação + botao ENVIAR na barra inferior.
 
 Dependencias:
-    pip install flask pywebview psutil edge-tts google-genai
+    pip install flask pywebview psutil edge-tts google-genai numpy
+    pip install faster-whisper openwakeword
+    FFmpeg no PATH (ou via WinGet)
+
+Ajustes opcionais por variavel de ambiente:
+    WHISPER_MODEL (padrao: tiny), WAKE_THRESHOLD (0.3),
+    MIC_RMS (700), BARGEIN_RMS (6000)
 """
 
 import asyncio
 import atexit
 import json
+import logging
+import logging.handlers
 import os
 import queue
 import re
 import shutil
 import socket
+import sqlite3
 import subprocess
 import sys
 import threading
@@ -39,7 +50,33 @@ from flask import Flask, Response, jsonify, request, send_from_directory, stream
 
 PASTA_BASE = os.path.dirname(os.path.abspath(__file__))
 PASTA_AUDIO = os.path.join(PASTA_BASE, "hud_audio")
+PASTA_LOGS = os.path.join(PASTA_BASE, "logs")
 os.makedirs(PASTA_AUDIO, exist_ok=True)
+os.makedirs(PASTA_LOGS, exist_ok=True)
+
+
+def configurar_log():
+    """Log rotativo em logs/hud.log, com copia no terminal."""
+    logger = logging.getLogger("jarvis")
+    if logger.handlers:
+        return logger
+    logger.setLevel(logging.INFO)
+    formato = logging.Formatter("%(asctime)s [%(levelname)s] %(message)s")
+    arquivo = logging.handlers.RotatingFileHandler(
+        os.path.join(PASTA_LOGS, "hud.log"),
+        maxBytes=1_000_000,
+        backupCount=3,
+        encoding="utf-8",
+    )
+    arquivo.setFormatter(formato)
+    logger.addHandler(arquivo)
+    console = logging.StreamHandler()
+    console.setFormatter(formato)
+    logger.addHandler(console)
+    return logger
+
+
+LOG = configurar_log()
 
 VOZ = "pt-BR-AntonioNeural"
 PITCH = "-2Hz"
@@ -58,17 +95,20 @@ DLL_SPEECH = (
 )
 PROMPT_PT = "Jarvis, e-mails, arquivos, abrir, pesquisar, computador, Senhor."
 TAXA_OUVIDO = 16000
-BLOCO_OUVIDO = 2560  # 80 ms
-LIMIAR_FALA = 220.0         # RMS minimo (apos ganho automatico) que considera o bloco como fala
-ECO_DUMP_TEMPO = 0.4         # descarte do rabeta de eco ao terminar a fala
-SILENCE_TEMPO = 1.7          # segundos abaixo do limiar para encerrar a gravacao
-LIMITE_GRAVACAO = 1000.0       # teto de seguranca por frase
-CONFIRMACAO_FALA = 0.2       # voz sustentada antes de acender o OUVINDO
+BLOCO_OUVIDO = 1280  # 80 ms a 16 kHz
+LIMIAR_WAKE = float(os.environ.get("WAKE_THRESHOLD", "0.3"))
+MODELO_WHISPER = os.environ.get("WHISPER_MODEL", "tiny")
+LIMIAR_FALA = float(os.environ.get("MIC_RMS", "700"))          # RMS de fala no modo MIC continuo
+FRAMES_FALA = 6              # ~0,48 s de voz para ativar no modo continuo
+LIMIAR_INTERRUPCAO = float(os.environ.get("BARGEIN_RMS", "6000"))  # RMS de barge-in (voz por cima)
+FRAMES_INTERRUPCAO = 8       # ~0,64 s de fala para interromper o Jarvis
+SILENCIO_FIM = 1.2           # pausa que encerra a frase
+LIMITE_FRASE = 15.0          # teto de seguranca por frase
+PRE_BUFFER = 13              # ~1,0 s antes da ativacao
 
-ouvido_ativo = threading.Event()     # backend de captura (FFmpeg + STT) ligado
+ouvido_ativo = threading.Event()     # backend de captura ligado (sempre, na pratica)
 ouvido_ocupado = threading.Event()  # True enquanto o Jarvis esta falando (barge-in)
 modo_continuo = threading.Event()   # True = transcreve qualquer fala sem exigir a wake word
-modo_continuo.set()
 inicio_fala = [0.0]                  # momento em que a resposta do Jarvis comecou a tocar
 janela_webview = None
 
@@ -98,7 +138,38 @@ CHAVE_GROQ = os.environ.get("GROQ_API_KEY", "")
 MODELO_GROQ = os.environ.get("GROQ_MODEL", "llama-3.1-8b-instant")
 MODELO_GEMINI = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
 _cliente_gemini = None
-historico = []
+CAMINHO_MEMORIA = os.path.join(PASTA_BASE, "memoria.db")
+
+
+def _abrir_memoria():
+    conexao = sqlite3.connect(CAMINHO_MEMORIA, timeout=5)
+    conexao.execute(
+        "CREATE TABLE IF NOT EXISTS historico ("
+        "id INTEGER PRIMARY KEY AUTOINCREMENT, "
+        "papel TEXT NOT NULL, conteudo TEXT NOT NULL, criado TEXT NOT NULL)"
+    )
+    conexao.commit()
+    return conexao
+
+
+def carregar_historico(limite=4):
+    """Recupera as ultimas falas gravadas, para a conversa sobreviver ao reinicio."""
+    try:
+        conexao = _abrir_memoria()
+        try:
+            linhas = conexao.execute(
+                "SELECT papel, conteudo FROM historico ORDER BY id DESC LIMIT ?",
+                (limite,),
+            ).fetchall()
+        finally:
+            conexao.close()
+        return [{"role": papel, "content": conteudo} for papel, conteudo in reversed(linhas)]
+    except Exception:
+        LOG.warning("Nao consegui carregar o historico persistido.")
+        return []
+
+
+historico = carregar_historico()
 trava_historico = threading.Lock()
 _prompt_sistema = None
 
@@ -247,9 +318,6 @@ tempos_etapas = {}   # cronômetro: Gravação / Transcrição / IA / TTS
 
 # Áudio em memória: uma única thread converte as frases em ordem (sem disputa de alto-falante).
 fila_tts = queue.Queue()
-fila_transcricao = queue.Queue()
-fila_fala = queue.Queue()
-esta_falando = [False]
 tts_estados = {}
 trava_tts = threading.Lock()
 tts_encerrando = [False]
@@ -338,6 +406,34 @@ def porta_livre():
 
 
 PORTA = porta_livre()
+TOKEN_HUD = uuid.uuid4().hex
+
+mic_diagnostico = {
+    "dispositivo": None,
+    "nivel": 0.0,
+    "ultimo_sinal": time.time(),
+    "ativo": False,
+}
+
+
+@app.before_request
+def verificar_token_local():
+    """Exige o token da pagina em toda escrita: impede CSRF de outro site local."""
+    if request.method in ("POST", "PUT", "PATCH", "DELETE"):
+        if request.headers.get("X-Jarvis-Token") != TOKEN_HUD:
+            return jsonify(erro="Token local ausente ou inválido."), 403
+    return None
+
+
+@app.errorhandler(Exception)
+def tratar_erro(erro):
+    """Registra a falha no log rotativo em vez de derrubar a HUD."""
+    from werkzeug.exceptions import HTTPException
+
+    if isinstance(erro, HTTPException):
+        return erro
+    LOG.exception("Falha nao tratada: %s", erro)
+    return jsonify(erro="Falha interna registrada no log."), 500
 
 
 def definir_status(novo):
@@ -489,36 +585,149 @@ def _modulo_gerenciador():
     return modulo
 
 
+CONFIRMACOES_NECESSARIAS = 2
+JANELA_CONFIRMACAO = 90.0
+PALAVRAS_CONFIRMACAO = ("confirmar", "confirmo", "sim", "pode", "pode fazer", "autorizo", "deixo")
+PALAVRAS_CANCELAMENTO = ("cancelar", "cancela", "nao", "deixa pra la", "desisto", "parar")
+PALAVRAS_NEUTRAS = {
+    "sim", "pode", "fazer", "confirmar", "confirmo", "autorizo", "deixo", "claro",
+    "ok", "tudo", "bem", "ta", "esta", "tenho", "certeza", "com", "favor", "senhor",
+    "e", "ja", "isso", "isto", "aquilo", "agora", "mesmo",
+}
+
 ACOES_CRITICAS = {"excluir_email", "enviar_email"}
-acao_pendente = {"nome": None, "argumentos": None, "descricao": None, "expira": 0.0}
+acao_pendente = {
+    "nome": None,
+    "argumentos": None,
+    "descricao": None,
+    "expira": 0.0,
+    "confirmacoes": 0,
+}
+trava_confirmacao = threading.Lock()
 
 def precisa_confirmacao(texto):
     """Detecta qualquer intenção de alterar, apagar, mover ou enviar algo."""
     t = normalizar(texto)
     return bool(re.search(
         r"\b(apag\w*|delet\w*|exclu\w*|remov\w*|edit\w*|alter\w*|modific\w*|"
-        r"reescrev\w*|substitu\w*|mov\w*|renome\w*|envi\w*|format\w*|deslig\w*|reinici\w*)\b",
+        r"reescrev\w*|substitu\w*|sobrescrev\w*|mov\w*|renome\w*|envi\w*|"
+        r"format\w*|deslig\w*|reinici\w*|limp\w*|esvazi\w*|zer\w*|destru\w*|elimin\w*)\b",
         t,
     ))
 
+
+def descricao_acao(nome, argumentos):
+    if nome == "excluir_email":
+        return f"excluir o e-mail ID {argumentos.get('id_email')}"
+    if nome == "enviar_email":
+        return f"enviar e-mail para {argumentos.get('destinatario')}"
+    return f"executar o pedido: '{argumentos.get('pedido', '')}'"
+
+
+def registrar_pendencia(nome, argumentos, descricao):
+    """Arma a ação, mas não executa: o Senhor precisa confirmar duas vezes."""
+    with trava_confirmacao:
+        acao_pendente.update(
+            nome=nome,
+            argumentos=argumentos,
+            descricao=descricao,
+            expira=time.time() + JANELA_CONFIRMACAO,
+            confirmacoes=0,
+        )
+    return (
+        f"CONFIRMACAO_NECESSARIA (1 de {CONFIRMACOES_NECESSARIAS}): Pergunte ao Senhor "
+        f"se ele autoriza {descricao}. Não execute nada ainda: ele precisa confirmar duas vezes."
+    )
+
+
+def _executar_pendente(nome, argumentos):
+    if nome == "excluir_email":
+        modulo = _modulo_gerenciador()
+        return modulo.excluir_email(int(argumentos.get("id_email") or 0))
+    if nome == "enviar_email":
+        modulo = _modulo_gerenciador()
+        return modulo.enviar_email(
+            argumentos.get("destinatario", ""),
+            argumentos.get("assunto", ""),
+            argumentos.get("corpo", ""),
+        )
+    return chamar_opencode(str(argumentos.get("pedido", "")))
+
+
+def classificar_confirmacao(texto):
+    """Entende 'confirmar', 'sim', 'sim, pode fazer', 'não, cancela' e afins."""
+    t = re.sub(r"[.,;:!?]", " ", normalizar(texto))
+    t = " ".join(t.split())
+    if not t:
+        return ""
+    if t in PALAVRAS_CANCELAMENTO:
+        return "cancelar"
+    if t in PALAVRAS_CONFIRMACAO:
+        return "confirmar"
+    palavras = t.split()
+    if len(palavras) > 6:
+        return ""
+    # Negação só vale quando a frase inteira é negação: "não sei" não cancela.
+    negativas = {"nao", "nunca", "cancela", "cancelar", "desisto", "para", "pare", "deixa", "pra", "la"}
+    if palavras[0] in negativas:
+        if all(p in PALAVRAS_NEUTRAS or p in negativas for p in palavras):
+            return "cancelar"
+    if any(p in ("cancela", "cancelar", "desisto") for p in palavras):
+        return "cancelar"
+    # Só aceita como confirmação se a frase inteira for de confirmação.
+    if not all(p in PALAVRAS_NEUTRAS for p in palavras):
+        return ""
+    if "confirmar" in palavras or "confirmo" in palavras or "certeza" in palavras:
+        return "confirmar"
+    if palavras[0] in ("sim", "pode", "autorizo", "deixo", "claro", "ok"):
+        return "confirmar"
+    return ""
+
+
+def avancar_confirmacao(texto):
+    """Dupla confirmação: a primeira arma de novo, a segunda executa de fato."""
+    with trava_confirmacao:
+        if not acao_pendente["nome"]:
+            return False, ""
+        if time.time() > acao_pendente["expira"]:
+            acao_pendente.update(
+                nome=None, argumentos=None, descricao=None, expira=0.0, confirmacoes=0
+            )
+            return False, ""
+        classificacao = classificar_confirmacao(texto)
+        if classificacao == "cancelar":
+            acao_pendente.update(
+                nome=None, argumentos=None, descricao=None, expira=0.0, confirmacoes=0
+            )
+            return True, "Ação cancelada, senhor. Nada foi alterado."
+        if classificacao != "confirmar":
+            return False, ""
+        acao_pendente["confirmacoes"] += 1
+        if acao_pendente["confirmacoes"] < CONFIRMACOES_NECESSARIAS:
+            acao_pendente["expira"] = time.time() + JANELA_CONFIRMACAO
+            descricao = acao_pendente["descricao"]
+            return True, (
+                "Primeira confirmação registrada, senhor. Confirme mais uma vez — esta é a "
+                f"segunda e última checagem — para {descricao}."
+            )
+        nome = acao_pendente["nome"]
+        argumentos = acao_pendente["argumentos"]
+        acao_pendente.update(
+            nome=None, argumentos=None, descricao=None, expira=0.0, confirmacoes=0
+        )
+    try:
+        return True, limpar_resposta(str(_executar_pendente(nome, argumentos)))
+    except Exception as erro:
+        return True, f"A ação falhou, senhor: {limpar_resposta(str(erro))[:160]}"
+
 def executar_ferramenta(nome, argumentos):
     if nome in ACOES_CRITICAS:
-        desc = (
-            f"excluir o e-mail ID {argumentos.get('id_email')}"
-            if nome == "excluir_email"
-            else f"enviar e-mail para {argumentos.get('destinatario')}"
-        )
-        acao_pendente.update(nome=nome, argumentos=argumentos, descricao=desc, expira=time.time() + 45)
-        return f"CONFIRMACAO_NECESSARIA: Pergunte ao Senhor se ele autoriza {desc}. Só execute se ele responder 'confirmar'."
+        return registrar_pendencia(nome, argumentos, descricao_acao(nome, argumentos))
 
     if nome == "delegar_ao_opencode":
         pedido = str(argumentos.get("pedido", ""))
         if precisa_confirmacao(pedido):
-            acao_pendente.update(nome=nome, argumentos=argumentos, descricao=pedido, expira=time.time() + 45)
-            return (
-                f"CONFIRMACAO_NECESSARIA: Pergunte ao Senhor se ele confirma editar/excluir conforme pedido: "
-                f"'{pedido}'. Não faça nenhuma alteração ainda."
-            )
+            return registrar_pendencia(nome, argumentos, descricao_acao(nome, argumentos))
         pedido_leitura = (
             f"[REGRA: Você pode ler e navegar livremente em qualquer pasta, mas NÃO edite, sobrescreva "
             f"ou apague arquivos existentes.]\n{pedido}"
@@ -690,6 +899,24 @@ def registrar_historico(pergunta, resposta):
         historico.append({"role": "assistant", "content": resposta})
         while len(historico) > 4:
             historico.pop(0)
+        try:
+            conexao = _abrir_memoria()
+            try:
+                agora = datetime.now().isoformat(timespec="seconds")
+                conexao.executemany(
+                    "INSERT INTO historico (papel, conteudo, criado) VALUES (?, ?, ?)",
+                    [("user", pergunta, agora), ("assistant", resposta, agora)],
+                )
+                # Mantem apenas as 20 falas mais recentes no disco.
+                conexao.execute(
+                    "DELETE FROM historico WHERE id NOT IN "
+                    "(SELECT id FROM historico ORDER BY id DESC LIMIT 20)"
+                )
+                conexao.commit()
+            finally:
+                conexao.close()
+        except Exception:
+            LOG.warning("Falha ao gravar o historico no SQLite.")
 
 
 def eh_acao(texto):
@@ -918,7 +1145,7 @@ def gerar_audio(texto):
 
 @app.route("/")
 def index():
-    return HTML
+    return HTML.replace("__TOKEN__", TOKEN_HUD)
 
 
 @app.route("/api/telemetria")
@@ -938,6 +1165,10 @@ def telemetria():
         bateria=round(bateria.percent, 1) if bateria else None,
         hora=agora.strftime("%H:%M:%S"),
         data=agora.strftime("%d/%m/%Y"),
+        mic_nivel=round(float(mic_diagnostico["nivel"]), 1),
+        mic_ativo=bool(mic_diagnostico["ativo"]),
+        mic_dispositivo=mic_diagnostico["dispositivo"],
+        mic_sem_sinal_seg=round(time.time() - float(mic_diagnostico["ultimo_sinal"]), 1),
     )
 
 
@@ -975,12 +1206,6 @@ def clima():
 def api_ouvido_ocupado():
     ouvido_ocupado.set()
     inicio_fala[0] = time.time()
-    while not fila_transcricao.empty():
-        try:
-            fila_transcricao.get_nowait()
-            fila_transcricao.task_done()
-        except Exception:
-            break
     return jsonify(ok=True)
 
 
@@ -992,13 +1217,31 @@ def api_ouvido_livre():
 
 @app.route("/api/escuta", methods=["POST"])
 def api_escuta():
-    """Controla o backend de ouvido: captura ativa e modo contínuo."""
+    """Controla o ouvido: ligado/desligado e modo wake word x MIC contínuo."""
     dados = request.get_json(silent=True) or {}
     ativo = bool(dados.get("ativo", True))
-    modo = bool(dados.get("continuo", True))
-    ouvido_ativo.set() if ativo else ouvido_ativo.clear()
-    modo_continuo.set() if modo else modo_continuo.clear()
-    return jsonify(ok=True)
+    modo = bool(dados.get("continuo", False))
+    if ativo:
+        ouvido_ativo.set()
+    else:
+        ouvido_ativo.clear()
+    if modo:
+        modo_continuo.set()
+    else:
+        modo_continuo.clear()
+    modo_atual = "MIC contínuo" if modo else "wake word hey_jarvis"
+    print(f"[HUD] Escuta -> {'ligada' if ativo else 'desligada'}, modo {modo_atual}", flush=True)
+    return jsonify(ok=True, ativo=ativo, continuo=modo)
+
+
+@app.route("/api/proximo_comando")
+def api_proximo_comando():
+    """Entrega ao frontend o comando transcrito pelo ouvido local."""
+    try:
+        texto = fila_comandos_ui.get_nowait()
+        return jsonify(texto=texto)
+    except queue.Empty:
+        return jsonify(texto=None)
 
 
 @app.route("/api/status", methods=["POST"])
@@ -1037,6 +1280,19 @@ def api_comando():
         estado["ultimo_usuario"] = texto
         estado["status"] = "PROCESSANDO"
 
+    tratado, resposta_confirmacao = avancar_confirmacao(texto)
+    if tratado:
+        registrar_historico(texto, resposta_confirmacao)
+        with trava_estado:
+            estado["ultima_resposta"] = resposta_confirmacao
+            estado["status"] = "FALANDO"
+        try:
+            nome_audio = gerar_audio(resposta_confirmacao)
+            audio_url = f"/audio/{nome_audio}"
+        except Exception:
+            audio_url = None
+        return jsonify(resposta=resposta_confirmacao, audio=audio_url, fonte="confirmacao")
+
     chave = chave_pergunta(texto)
     if chave in cache_respostas:
         item = cache_respostas[chave]
@@ -1056,6 +1312,20 @@ def api_comando():
         return jsonify(resposta=imediata, audio=audio_url, fonte="local")
 
     if eh_acao(texto):
+        if precisa_confirmacao(texto):
+            mensagem = registrar_pendencia(
+                "delegar_ao_opencode", {"pedido": texto}, descricao_acao("delegar_ao_opencode", {"pedido": texto})
+            )
+            registrar_historico(texto, mensagem)
+            with trava_estado:
+                estado["ultima_resposta"] = mensagem
+                estado["status"] = "FALANDO"
+            try:
+                nome_audio = gerar_audio(mensagem)
+                audio_url = f"/audio/{nome_audio}"
+            except Exception:
+                audio_url = None
+            return jsonify(resposta=mensagem, audio=audio_url, fonte="confirmacao")
         origem = "acao"
         resposta = limpar_resposta(executar_acao(texto))
         registrar_historico(texto, resposta)
@@ -1084,24 +1354,16 @@ def api_chat():
     if not texto:
         return jsonify(erro="Comando vazio."), 400
     
-    if acao_pendente["nome"] and time.time() < acao_pendente["expira"]:
-        t_conf = normalizar(texto).strip(" ?!.")
-        if t_conf in ("confirmar", "confirmo", "sim", "pode", "pode fazer", "autorizo", "deixo"):
-            nome_ok = acao_pendente["nome"]
-            args_ok = acao_pendente["argumentos"]
-            acao_pendente.update(nome=None, argumentos=None, descricao=None, expira=0.0)
-            modulo = _modulo_gerenciador()
-            if nome_ok == "excluir_email":
-                res = modulo.excluir_email(int(args_ok.get("id_email") or 0))
-            elif nome_ok == "enviar_email":
-                res = modulo.enviar_email(args_ok.get("destinatario", ""), args_ok.get("assunto", ""), args_ok.get("corpo", ""))
-            else:
-                res = chamar_opencode(str(args_ok.get("pedido", "")))
-            res_limpa = limpar_resposta(str(res))
-            return Response(
-                evento_frase_json(res_limpa) + evento_fim_json(res_limpa),
-                mimetype="application/x-ndjson",
-            )
+    tratado, resposta_confirmacao = avancar_confirmacao(texto)
+    if tratado:
+        with trava_estado:
+            estado["ultimo_usuario"] = texto
+            estado["ultima_resposta"] = resposta_confirmacao
+        registrar_historico(texto, resposta_confirmacao)
+        return Response(
+            evento_frase_json(resposta_confirmacao) + evento_fim_json(resposta_confirmacao),
+            mimetype="application/x-ndjson",
+        )
     with trava_estado:
         estado["ultimo_usuario"] = texto
         estado["status"] = "PROCESSANDO"
@@ -1254,6 +1516,7 @@ HTML = r"""<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
+<meta name="jarvis-token" content="__TOKEN__">
 <title>J.A.R.V.I.S. // HUD</title>
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700&family=Share+Tech+Mono&display=swap');
@@ -1443,7 +1706,7 @@ footer{grid-template-rows:auto auto auto;gap:4px;padding-top:6px;padding-bottom:
       <div class="metric">MEMORIA RAM <b id="ram_val">0%</b><div class="bar"><i id="ram_bar"></i></div></div>
       <div class="metric">DISCO <b id="disco_val">0%</b><div class="bar"><i id="disco_bar"></i></div></div>
       <div class="metric">BATERIA <b id="bateria_val">--</b><div class="bar"><i id="bateria_bar"></i></div></div>
-      <div class="sys">NUCLEO: ONLINE<br>CANAL: SEGURO<br>MARK VII / HUD<br>SSE: ATIVO</div>
+      <div class="sys" id="sys_estado">NUCLEO: ONLINE<br>CANAL: SEGURO<br>MARK VII / HUD<br>SSE: ATIVO</div>
     </aside>
     <section class="core">
       <canvas id="reator"></canvas>
@@ -1479,6 +1742,15 @@ footer{grid-template-rows:auto auto auto;gap:4px;padding-top:6px;padding-bottom:
   </footer>
 </div>
 <script>
+// Token local da sessao: toda escrita exige este cabecalho (impede CSRF de outro site).
+const JARVIS_TOKEN=(document.querySelector('meta[name="jarvis-token"]')||{}).content||'';
+const fetchOriginal=window.fetch.bind(window);
+window.fetch=(entrada,opcoes)=>{
+  const cfg=Object.assign({},opcoes||{});
+  cfg.headers=Object.assign({},cfg.headers||{});
+  cfg.headers['X-Jarvis-Token']=JARVIS_TOKEN;
+  return fetchOriginal(entrada,cfg);
+};
 const canvas=document.getElementById('reator'), g=canvas.getContext('2d');
 const audio=new Audio(); audio.preload='auto';
 let actx=null, analyser=null, dados=null, W=0,H=0,cx=0,cy=0,R=0,energia=0,freqData=null;
@@ -1722,6 +1994,12 @@ async function telemetria(){
     const bat=document.getElementById('bateria_val');
     bat.textContent=d.bateria===null?'--':d.bateria+'%';
     document.getElementById('bateria_bar').style.width=(d.bateria||0)+'%';
+    const sys=document.getElementById('sys_estado');
+    if(sys){
+      if(!d.mic_ativo) sys.textContent='OUVIDO: INDISPONIVEL';
+      else if(d.mic_sem_sinal_seg>20) sys.textContent='MICROFONE SEM SINAL — VERIFIQUE O MUDO';
+      else sys.textContent='MIC ATIVO · NIVEL '+Math.round(d.mic_nivel||0);
+    }
     if(document.body.dataset.status!==d.status){
       document.body.dataset.status=d.status;
       document.getElementById('status').textContent=d.status;
@@ -1746,7 +2024,8 @@ let filaAudio=[], tocando=false, controleChat=null;
 
 function limparFala(){
   if(controleChat) controleChat.abort();
-  speechSynthesis.cancel();
+  try{ speechSynthesis.cancel(); }catch(e){}
+  try{ audio.pause(); audio.currentTime=0; }catch(e){}
   filaAudio=[]; tocando=false;
   fetch('/api/ouvido_livre',{method:'POST'}).catch(()=>{});
 }
@@ -1770,38 +2049,39 @@ function marcarFalando(valor){
 }
 let ouvidoPythonFalando=false;
 window.marcarFalando=marcarFalando;
-function tocarProximo(){
-  if(tocando || !filaAudio.length) return;
-  tocando=true;
-  const item=filaAudio.shift();
-  postStatus('FALANDO'); marcarFalando(true);
-  const fala = new SpeechSynthesisUtterance(item.texto);
-  fala.lang = 'pt-BR';
-  fala.rate = 1.15;
-  fala.pitch = 0.95;
-   fala.onend = () => {
-    tocando = false;
-    if(filaAudio.length){ tocarProximo(); return; }
-    setTimeout(() => {
-      marcarFalando(false);
-      postStatus(escutaContinua?'OUVINDO':'STANDBY');
-    }, 1000);
-  };
-  fala.onerror = () => {
-    tocando = false;
-    marcarFalando(false);
-    postStatus(escutaContinua?'OUVINDO':'STANDBY');
-  };
-  speechSynthesis.speak(fala);
-}
-audio.addEventListener('ended',()=>{
+function finalizarFala(pausa){
   tocando=false;
   if(filaAudio.length){ tocarProximo(); return; }
   setTimeout(()=>{
     marcarFalando(false);
     postStatus(escutaContinua?'OUVINDO':'STANDBY');
-  },300);
-});
+  }, pausa===undefined?300:pausa);
+}
+function falarNavegador(texto){
+  if(!('speechSynthesis' in window)){ finalizarFala(0); return; }
+  const fala=new SpeechSynthesisUtterance(texto);
+  fala.lang='pt-BR'; fala.rate=1.15; fala.pitch=0.95;
+  fala.onend=()=>finalizarFala(1000);
+  fala.onerror=()=>finalizarFala(0);
+  speechSynthesis.speak(fala);
+}
+function tocarProximo(){
+  if(tocando || !filaAudio.length) return;
+  tocando=true;
+  const item=filaAudio.shift();
+  postStatus('FALANDO'); marcarFalando(true);
+  if(item.audio){
+    try{
+      audio.src=item.audio;
+      const p=audio.play();
+      if(p && p.catch) p.catch(()=>{ falarNavegador(item.texto); });
+    }catch(e){ falarNavegador(item.texto); }
+  }else{
+    falarNavegador(item.texto);
+  }
+}
+audio.addEventListener('ended',()=>finalizarFala(300));
+audio.addEventListener('error',()=>finalizarFala(0));
 window.pararAudioJarvis = function() {
   try {
     audio.pause();
@@ -1870,14 +2150,16 @@ document.getElementById('form').addEventListener('submit',(ev)=>{
   if(!texto)return; campo.value=''; enviar(texto);
 });
 const mic=document.getElementById('mic'), contBtn=document.getElementById('continuo');
-let escutaContinua=true;
+let escutaContinua=false;   // falso = modo wake word ("Jarvis"); verdadeiro = MIC contínuo
 
 function aplicarModoContinuo(valor){
   escutaContinua=valor;
   mic.textContent=escutaContinua?'MIC ●':'MIC';
+  mic.title=escutaContinua?'MIC contínuo ativo (clique para exigir a wake word)':'Modo wake word "Jarvis" (clique para MIC contínuo)';
   mic.classList.toggle('ativo',escutaContinua);
   contBtn.classList.toggle('ativo',escutaContinua);
   contBtn.textContent=escutaContinua?'CONTÍNUO ✔':'CONTÍNUO';
+  logar(escutaContinua?'MIC contínuo: qualquer fala é transcrita.':'Modo wake word: diga "Jarvis".');
   postStatus('OUVINDO');
   fetch('/api/escuta',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ativo:true, continuo:escutaContinua})}).catch(()=>{});
 }
@@ -1889,7 +2171,7 @@ contBtn.addEventListener('click',()=>{
   garantirAudio(); beep(1180,0.05);
   aplicarModoContinuo(!escutaContinua);
 });
-aplicarModoContinuo(true);
+aplicarModoContinuo(false);
 const botaoTexto=document.getElementById('txt');
 function alternarTexto(){
   const aberto=document.body.classList.toggle('expandido');
@@ -1924,51 +2206,61 @@ setInterval(async () => {
 
 
 
-import io
-import sounddevice as sd
-import speech_recognition as sr
-from scipy.io import wavfile
-from scipy.signal import resample_poly
-
-TAXA_RECONHECIMENTO = 16000
-ESPERA_FALA = 5
-SILENCIO_FINAL = 0.9
-LIMIAR_RMS = 120.0
+# ===== OUVIDO LOCAL: FFmpeg (DirectShow) + openWakeWord + faster-whisper =====
 
 fila_comandos_ui = queue.Queue()
 
 
-def encontrar_microfone():
-    """Testa os microfones disponíveis e escolhe o primeiro que realmente abre sem erro."""
-    candidatos = []
+def encontrar_ffmpeg_hud():
+    """Localiza o ffmpeg no PATH ou na pasta de pacotes do WinGet."""
+    caminho = shutil.which("ffmpeg")
+    if caminho:
+        return caminho
+    base = os.path.join(os.environ.get("LOCALAPPDATA", ""), "Microsoft", "WinGet", "Packages")
+    for raiz, _, arquivos in os.walk(base):
+        if "ffmpeg.exe" in arquivos:
+            return os.path.join(raiz, "ffmpeg.exe")
+    return None
+
+
+def encontrar_microfone_hud(ffmpeg):
+    """Lista os dispositivos DirectShow e prefere o grupo de microfones Realtek."""
+    if not ffmpeg:
+        return None
     try:
-        padrao = sd.query_devices(kind="input")
-        candidatos.append((None, int(padrao["default_samplerate"]), 1))
-    except Exception:
-        pass
+        resultado = subprocess.run(
+            [ffmpeg, "-hide_banner", "-list_devices", "true", "-f", "dshow", "-i", "dummy"],
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=30,
+            creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
+        )
+    except Exception as erro:
+        print(f"[Ouvido] FFmpeg nao listou dispositivos: {erro}", flush=True)
+        return None
 
-    try:
-        for idx, d in enumerate(sd.query_devices()):
-            if d["max_input_channels"] > 0:
-                candidatos.append((idx, int(d["default_samplerate"]), 1))
-    except Exception:
-        pass
+    texto = (resultado.stderr or "") + "\n" + (resultado.stdout or "")
+    nomes = re.findall(r'"([^"]+)"\s*\(audio\)', texto)
+    if not nomes:
+        return None
+    bloqueados = ("alto-falante", "speaker", "output", "headphone", "saída", "saida")
 
-    for dev_idx, taxa, canais in candidatos:
-        try:
-            with sd.InputStream(
-                device=dev_idx,
-                samplerate=taxa,
-                channels=canais,
-                dtype="int16",
-                blocksize=2048,
-            ):
-                print(f"[Ouvido] Microfone validado -> device={dev_idx}, taxa={taxa}Hz", flush=True)
-                return dev_idx, taxa, canais
-        except Exception:
-            continue
+    def pontuar(nome):
+        n = nome.lower()
+        pontos = 0
+        if "grupo de microfones" in n or "microphone array" in n or "mic array" in n:
+            pontos += 100
+        if "realtek" in n:
+            pontos += 50
+        if any(t in n for t in bloqueados):
+            pontos -= 200
+        return pontos
 
-    return None, 44100, 1
+    melhor = max(nomes, key=pontuar)
+    print(f"[Ouvido] Microfone escolhido: '{melhor}'", flush=True)
+    return melhor if pontuar(melhor) > 0 else None
 
 
 def comando_com_jarvis(texto):
@@ -1980,208 +2272,265 @@ def comando_com_jarvis(texto):
     comando = re.sub(r"^(hey|ei)\s+", "", comando, flags=re.IGNORECASE)
     return comando.strip(" ,.;:!?-")
 
-def gravar_audio_hud(dev_idx, taxa, canais) -> io.BytesIO | None:
-    blocos = []
-    pre_buffer = deque(maxlen=6)
-    ruidos = []
-    iniciado = False
-    ultima_fala = None
-    inicio = time.monotonic()
-    parar = threading.Event()
+def ler_bloco_ouvidor(stream, tamanho):
+    """Le exatamente um bloco de audio; sinaliza quando o FFmpeg morre."""
+    dados = bytearray()
+    while len(dados) < tamanho:
+        parte = stream.read(tamanho - len(dados))
+        if not parte:
+            raise EOFError("FFmpeg encerrou o fluxo de audio")
+        dados.extend(parte)
+    return bytes(dados)
 
-    def callback(indata, frames, quando, status):
-        nonlocal iniciado, ultima_fala
-        if not ouvido_ativo.is_set() or esta_falando[0] or ouvido_ocupado.is_set():
-            parar.set()
-            return
-        bloco = np.array(indata, copy=True)
-        rms = float(np.sqrt(np.mean(bloco.astype(np.float64) ** 2)))
-        agora = time.monotonic()
 
-        # Mede o ruído da sala nos primeiros 2 blocos (~0.08s) para não travar no ventilador
-        if len(ruidos) < 2:
-            ruidos.append(rms)
-            pre_buffer.append(bloco)
-            return
+def normalizar_pico(audio):
+    """Ganho suave no bloco, como no voz.py, para a wake word nao sofrer com volume baixo."""
+    pico = float(np.max(np.abs(audio.astype(np.int32))))
+    if pico == 0:
+        return audio
+    fator = min(30000.0 / pico, 3.0)
+    return np.clip(audio.astype(np.float32) * fator, -32768, 32767).astype(np.int16)
 
-        limiar = max((sum(ruidos) / len(ruidos)) * 2.2, LIMIAR_RMS)
 
-        if not iniciado:
-            pre_buffer.append(bloco)
-            if rms > limiar:
-                iniciado = True
-                ultima_fala = agora
-                blocos.extend(pre_buffer)
-                definir_status("OUVINDO")
-            elif agora - inicio > ESPERA_FALA:
-                parar.set()
-            return
-
-        blocos.append(bloco)
-        if rms > limiar * 0.8:
-            ultima_fala = agora
-        elif ultima_fala and agora - ultima_fala > SILENCIO_FINAL:
-            parar.set()
-        if agora - inicio > 8.0:
-            parar.set()
-
+def publicar(metodo, dados=None):
+    """Chama um metodo JavaScript da HUD, se a janela estiver viva."""
+    if janela_webview is None:
+        return
     try:
-        with sd.InputStream(
-            device=dev_idx,
-            samplerate=taxa,
-            channels=canais,
-            dtype="int16",
-            blocksize=2048,
-            callback=callback,
-        ):
-            parar.wait(9.0)
-    except Exception as exc:
-        print(f"[Ouvido] Erro no stream (dev={dev_idx}): {exc}", flush=True)
-        time.sleep(1)
-        return None
-
-    if not iniciado or not blocos:
-        return None
-
-    dados = np.concatenate(blocos)
-    mono = dados.mean(axis=1) if dados.ndim > 1 and dados.shape[1] > 1 else dados.ravel()
-    if taxa != TAXA_RECONHECIMENTO:
-        mono = resample_poly(mono, TAXA_RECONHECIMENTO, taxa)
-    pico = float(np.max(np.abs(mono))) if mono.size else 0.0
-    if pico > 0:
-        mono = mono * min(12000.0 / pico, 10.0)
-    mono = np.clip(np.rint(mono), -32768, 32767)
-
-    wav = io.BytesIO()
-    wavfile.write(wav, TAXA_RECONHECIMENTO, mono.astype(np.int16).reshape(-1, 1))
-    wav.seek(0)
-    print(f"[T1-GRAVACAO] {time.monotonic() - inicio:.2f}s", flush=True)
-    return wav
-
-
-@app.route("/api/proximo_comando")
-def api_proximo_comando():
-    try:
-        texto = fila_comandos_ui.get_nowait()
-        return jsonify(texto=texto)
-    except queue.Empty:
-        return jsonify(texto=None)
-
-
-def ouvido_thread():
-    dev_idx, taxa, canais = encontrar_microfone()
-    print(f"[Ouvido] Iniciado -> device={dev_idx}, taxa={taxa}Hz, canais={canais}", flush=True)
-    while True:
-        if not ouvido_ativo.is_set() or esta_falando[0] or ouvido_ocupado.is_set():
-            time.sleep(0.15)
-            continue
-        wav = gravar_audio_hud(dev_idx, taxa, canais)
-        if wav is not None:
-            definir_status("TRANSCREVENDO")
-            fila_transcricao.put(wav)
-
-
-def cerebro_thread():
-    reconhecedor = sr.Recognizer()
-    from groq import Groq
-    cliente_groq = Groq(api_key=CHAVE_GROQ) if CHAVE_GROQ else None
-
-    while True:
-        wav = fila_transcricao.get()
-        try:
-            if not ouvido_ativo.is_set():
-                continue
-            texto = ""
-            if False and cliente_groq:
-                try:
-                    wav.seek(0)
-                    res = cliente_groq.audio.transcriptions.create(
-                        file=("audio.wav", wav.read()),
-                        model="whisper-large-v3-turbo",
-                        language="pt",
-                        response_format="text",
-                        timeout=2.5,
-                    )
-                    texto = str(res).strip()
-                except Exception:
-                    pass
-
-            if not texto:
-                wav.seek(0)
-                with sr.AudioFile(wav) as fonte:
-                    audio = reconhecedor.record(fonte)
-                try:
-                    texto = reconhecedor.recognize_google(audio, language="pt-BR").strip()
-                except Exception:
-                    texto = ""
-
-            if not texto:
-                definir_status("OUVINDO" if modo_continuo.is_set() else "STANDBY")
-                continue
-
-            if ouvido_ocupado.is_set() or (time.time() - inicio_fala[0] < 1.5):
-                continue
-
-            print(f"[Ouvido] Voce disse: {texto}", flush=True)
-            
-            if not modo_continuo.is_set():
-                texto_cmd = comando_com_jarvis(texto)
-                if not texto_cmd:
-                    definir_status("STANDBY")
-                    continue
-                texto = texto_cmd
-
-            fila_comandos_ui.put(texto)
-        except Exception as erro:
-            print(f"[Cerebro] Erro: {erro}", flush=True)
-            definir_status("OUVINDO")
-        finally:
-            try:
-                fila_transcricao.task_done()
-            except Exception:
-                pass
-
-
-def boca_thread():
-    while True:
-        resposta = fila_fala.get()
-        try:
-            if not ouvido_ativo.is_set():
-                continue
-            definir_status("FALANDO")
-            esta_falando[0] = True
-            frases, _ = dividir_frases(resposta)
-            for frase in frases or [resposta]:
-                url_audio = agendar_tts(frase)
-                if janela_webview is not None:
-                    janela_webview.evaluate_js(
-                        f"filaAudio.push({{texto:{json.dumps(frase)},audio:{json.dumps(url_audio)}}});tocarProximo();"
-                    )
-        finally:
-            esta_falando[0] = False
-            fila_fala.task_done()
-
-
-def tamanho_janela():
-    largura, altura = 1280, 820
-    try:
-        import ctypes
-
-        class RECT(ctypes.Structure):
-            _fields_ = [
-                ("left", ctypes.c_long),
-                ("top", ctypes.c_long),
-                ("right", ctypes.c_long),
-                ("bottom", ctypes.c_long),
-            ]
-
-        area = RECT()
-        if ctypes.windll.user32.SystemParametersInfoW(0x0030, 0, ctypes.byref(area), 0):
-            largura = min(largura, area.right - area.left - 32)
-            altura = min(altura, area.bottom - area.top - 56)
+        janela_webview.evaluate_js(
+            f"window.{metodo}({json.dumps(dados or {}, ensure_ascii=False)})"
+        )
     except Exception:
         pass
-    return max(900, largura), max(560, altura)
+
+
+def transcrever_frase(modelo, pedacos):
+    """faster-whisper em portugues, com normalizacao e sem alucinar silencio."""
+    fala = np.concatenate(pedacos).astype(np.float32) / 32768.0
+    if fala.size == 0:
+        return ""
+    pico = float(np.max(np.abs(fala)))
+    if pico > 0.01:
+        fala = np.clip(fala * min(0.9 / pico, 3.0), -1.0, 1.0)
+    try:
+        inicio = time.time()
+        segmentos, _ = modelo.transcribe(
+            fala,
+            language="pt",
+            initial_prompt=PROMPT_PT,
+            beam_size=1,
+            no_speech_threshold=0.6,
+        )
+        texto = " ".join(s.text for s in segmentos).strip()
+        print(f"[Ouvido] transcricao em {time.time() - inicio:.2f}s", flush=True)
+        return texto
+    except Exception as erro:
+        print(f"[Ouvido] Whisper falhou: {erro}", flush=True)
+        return ""
+
+
+def ouvir_local_loop():
+    """Ouvido sempre ativo: wake word por padrao, modo continuo no botao MIC."""
+    try:
+        from faster_whisper import WhisperModel
+        from openwakeword.model import Model
+    except Exception as erro:
+        mic_diagnostico["ativo"] = False
+        print(f"[Ouvido] Dependencias ausentes (faster-whisper/openwakeword): {erro}", flush=True)
+        return
+
+    ffmpeg = encontrar_ffmpeg_hud()
+    dispositivo = encontrar_microfone_hud(ffmpeg)
+    if not ffmpeg or not dispositivo:
+        mic_diagnostico["ativo"] = False
+        print("[Ouvido] FFmpeg ou microfone nao encontrado, senhor.", flush=True)
+        return
+
+    print("[Ouvido] Carregando openWakeWord e Whisper...", flush=True)
+    try:
+        oww = Model(
+            wakeword_models=["hey_jarvis"],
+            inference_framework="onnx",
+            vad_threshold=0.5,
+        )
+    except Exception as erro:
+        mic_diagnostico["ativo"] = False
+        print(f"[Ouvido] openWakeWord falhou: {erro}", flush=True)
+        return
+    whisper = WhisperModel(MODELO_WHISPER, device="cpu", compute_type="int8")
+    mic_diagnostico.update(dispositivo=dispositivo, ativo=True, ultimo_sinal=time.time())
+
+    comando_ffmpeg = [
+        ffmpeg, "-hide_banner", "-loglevel", "error",
+        "-f", "dshow", "-sample_rate", "48000", "-channels", "2",
+        "-i", f"audio={dispositivo}",
+        "-ac", "1", "-ar", str(TAXA_OUVIDO), "-f", "s16le", "pipe:1",
+    ]
+
+    def abrir_ffmpeg():
+        return subprocess.Popen(
+            comando_ffmpeg,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            bufsize=0,
+            creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
+        )
+
+    processo = abrir_ffmpeg()
+    print(
+        f"[Ouvido] Ativo em '{dispositivo}' (hey_jarvis, modo "
+        f"{'continuo' if modo_continuo.is_set() else 'wake word'})",
+        flush=True,
+    )
+    time.sleep(0.5)
+
+    pre_buffer = deque(maxlen=PRE_BUFFER)
+    capturando = False
+    pedacos = []
+    silencio = 0.0
+    inicio_frase = 0.0
+    frames_fala = 0
+    frames_interrupcao = 0
+
+    try:
+        while True:
+            try:
+                bloco = ler_bloco_ouvidor(processo.stdout, BLOCO_OUVIDO * 2)
+            except EOFError:
+                erro = b""
+                try:
+                    erro = processo.stderr.read() or b""
+                except Exception:
+                    pass
+                print(
+                    f"[Ouvido] FFmpeg parou (codigo {processo.poll()}): "
+                    f"{erro.decode('utf-8', 'replace')[:200]}",
+                    flush=True,
+                )
+                try:
+                    processo.terminate()
+                except Exception:
+                    pass
+                time.sleep(2)
+                processo = abrir_ffmpeg()
+                pre_buffer.clear()
+                capturando = False
+                pedacos = []
+                continue
+
+            audio = np.frombuffer(bloco, dtype="<i2").astype(np.int16)
+            rms = float(np.sqrt(np.mean(audio.astype(np.float64) ** 2)))
+            mic_diagnostico["nivel"] = rms
+            if rms > LIMIAR_FALA / 2:
+                mic_diagnostico["ultimo_sinal"] = time.time()
+
+            # MIC desligado pela interface: so descarta o audio.
+            if not ouvido_ativo.is_set():
+                pre_buffer.clear()
+                capturando = False
+                pedacos = []
+                continue
+
+            # --- Jarvis falando: barge-in (falar por cima interrompe a voz) ---
+            if ouvido_ocupado.is_set():
+                pre_buffer.append(audio.copy())
+                if time.time() - inicio_fala[0] < 1.2:
+                    frames_interrupcao = 0
+                    continue
+                if rms > LIMIAR_INTERRUPCAO:
+                    frames_interrupcao += 1
+                else:
+                    frames_interrupcao = 0
+                if frames_interrupcao >= FRAMES_INTERRUPCAO:
+                    frames_interrupcao = 0
+                    print("[Ouvido] Barge-in: interrompendo o Jarvis.", flush=True)
+                    publicar("bargeInLocal")
+                    ouvido_ocupado.clear()
+                    capturando = True
+                    pedacos = list(pre_buffer)
+                    silencio = 0.0
+                    inicio_frase = time.time()
+                continue
+
+            # --- Capturando uma frase ja ativada ---
+            if capturando:
+                pedacos.append(audio.copy())
+                if rms > LIMIAR_FALA / 2:
+                    silencio = 0.0
+                else:
+                    silencio += BLOCO_OUVIDO / TAXA_OUVIDO
+                if silencio >= SILENCIO_FIM or time.time() - inicio_frase > LIMITE_FRASE:
+                    capturando = False
+                    definir_status("TRANSCREVENDO")
+                    texto = transcrever_frase(whisper, pedacos)
+                    pedacos = []
+                    pre_buffer.clear()
+                    if texto:
+                        print(f"[Ouvido] Voce disse: {texto}", flush=True)
+                        if modo_continuo.is_set():
+                            comando = texto
+                        else:
+                            comando = comando_com_jarvis(texto)
+                            if comando is None:
+                                comando = texto
+                        if comando.strip():
+                            fila_comandos_ui.put(comando.strip())
+                            definir_status("PROCESSANDO")
+                        else:
+                            definir_status("OUVINDO")
+                    else:
+                        definir_status("OUVINDO")
+                continue
+
+            # --- Esperando ativacao ---
+            pre_buffer.append(audio.copy())
+            ativou = False
+            if modo_continuo.is_set():
+                if rms > LIMIAR_FALA:
+                    frames_fala += 1
+                else:
+                    frames_fala = 0
+                if frames_fala >= FRAMES_FALA:
+                    frames_fala = 0
+                    ativou = True
+            else:
+                try:
+                    predicao = oww.predict(
+                        normalizar_pico(audio),
+                        patience={"hey_jarvis": 3},
+                        threshold={"hey_jarvis": LIMIAR_WAKE},
+                    )
+                except TypeError:
+                    predicao = oww.predict(normalizar_pico(audio))
+                except Exception:
+                    predicao = {}
+                score = float(predicao.get("hey_jarvis", 0) or 0)
+                if score >= LIMIAR_WAKE:
+                    ativou = True
+
+            if ativou:
+                if not modo_continuo.is_set():
+                    print("[Ouvido] Wake word detectada.", flush=True)
+                definir_status("OUVINDO")
+                publicar("acordou")
+                capturando = True
+                pedacos = list(pre_buffer)
+                silencio = 0.0
+                inicio_frase = time.time()
+    finally:
+        try:
+            processo.terminate()
+        except Exception:
+            pass
+
+
+def iniciar_ouvido():
+    """Inicia o ouvido local; se ele cair, fica registrado no log."""
+    try:
+        ouvir_local_loop()
+    except Exception:
+        LOG.exception("O ouvido local parou")
+        mic_diagnostico["ativo"] = False
 
 
 def main():
@@ -2190,26 +2539,31 @@ def main():
     iniciar_cliente_gemini()
     threading.Thread(target=worker_tts, daemon=True).start()
     atexit.register(encerrar_worker_tts)
-    servidor = threading.Thread(
-        target=lambda: app.run(host="127.0.0.1", port=PORTA, threaded=True, use_reloader=False),
-        daemon=True,
-    )
+    def servir():
+        """Waitress em vez do servidor de desenvolvimento do Flask."""
+        try:
+            from waitress import serve
+        except Exception:
+            print("[HUD] Waitress ausente; usando o servidor de desenvolvimento.", flush=True)
+            app.run(host="127.0.0.1", port=PORTA, threaded=True, use_reloader=False)
+            return
+        serve(app, host="127.0.0.1", port=PORTA, threads=8, _quiet=True)
+
+    servidor = threading.Thread(target=servir, daemon=True)
     servidor.start()
     time.sleep(0.8)
     print(f"[HUD] Servidor local na porta {PORTA}, senhor.", flush=True)
     ouvido_ativo.set()
-    threading.Thread(target=ouvido_thread, daemon=True).start()
-    threading.Thread(target=cerebro_thread, daemon=True).start()
-    threading.Thread(target=boca_thread, daemon=True).start()
-    largura, altura = tamanho_janela()
+    threading.Thread(target=iniciar_ouvido, daemon=True).start()
     janela_webview = webview.create_window(
         "J.A.R.V.I.S. // HUD",
         f"http://127.0.0.1:{PORTA}/",
-        width=largura,
-        height=altura,
+        width=1280,
+        height=820,
         min_size=(900, 560),
         background_color="#050a14",
         resizable=True,
+        maximized=True,
     )
     webview.start()
 
