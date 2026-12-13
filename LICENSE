@@ -1,10 +1,21 @@
-Copyright (c) 2026. Todos os direitos reservados.
+MIT License
 
-Este projeto e de uso privado e proprietario. Nenhuma parte do codigo,
-da interface, da documentacao ou dos arquivos de configuracao pode ser
-copiada, redistribuida, publicada ou usada para criar trabalhos derivados
-sem autorizacao expressa por escrito do titular.
+Copyright (c) 2026 J.A.R.V.I.S. Project
 
-O software e fornecido "como esta", sem garantias de qualquer tipo.
-As credenciais, tokens e chaves de API pertencem exclusivamente ao titular
-e nao acompanham este repositorio.
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

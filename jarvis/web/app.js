@@ -252,16 +252,21 @@ async function telemetria(){
     document.getElementById('bateria_bar').style.width=(d.bateria||0)+'%';
     const sys=document.getElementById('sys_estado');
     if(sys){
-      if(!d.mic_ativo) sys.textContent='OUVIDO: INDISPONIVEL';
+      if(d.demo) sys.innerHTML='MODO: DEMONSTRACAO<br>SEM CREDENCIAIS<br>SEM MICROFONE';
+      else if(!d.mic_ativo) sys.textContent='OUVIDO: INDISPONIVEL';
       else if(d.mic_sem_sinal_seg>20) sys.textContent='MICROFONE SEM SINAL — VERIFIQUE O MUDO';
       else sys.textContent='MIC ATIVO · NIVEL '+Math.round(d.mic_nivel||0);
     }
     const saude=document.getElementById('saude_sistema');
-    if(saude && d.saude){
-      if(d.saude.ok){
+    if(saude){
+      saude.classList.toggle('demo', !!d.demo);
+      if(d.demo){
+        saude.textContent='SISTEMAS SIMULADOS · DADOS FICTICIOS';
+        saude.classList.remove('alerta');
+      }else if(d.saude && d.saude.ok){
         saude.textContent='SISTEMAS: OK · v'+d.saude.versao;
         saude.classList.remove('alerta');
-      }else{
+      }else if(d.saude){
         saude.textContent='ATENCAO: '+(d.saude.falhas||[]).join(' · ');
         saude.classList.add('alerta');
       }
@@ -327,8 +332,11 @@ function falarNavegador(texto){
   if(!('speechSynthesis' in window)){ finalizarFala(0); return; }
   const fala=new SpeechSynthesisUtterance(texto);
   fala.lang='pt-BR'; fala.rate=1.15; fala.pitch=0.95;
-  fala.onend=()=>finalizarFala(1000);
-  fala.onerror=()=>finalizarFala(0);
+  let concluido=false;
+  const encerrar=(pausa)=>{ if(concluido) return; concluido=true; clearTimeout(limite); finalizarFala(pausa); };
+  const limite=setTimeout(()=>encerrar(0), 2500+texto.length*90);
+  fala.onend=()=>encerrar(1000);
+  fala.onerror=()=>encerrar(0);
   speechSynthesis.speak(fala);
 }
 function tocarProximo(){
@@ -398,7 +406,7 @@ async function enviar(texto){
         }else if(ev.tipo==='fim'){
           completo=ev.resposta||completo;
           document.getElementById('legenda_jarvis').innerHTML='<b>'+completo+'</b>';
-          logar('via Gemini');
+          logar(ev.fonte?('via '+ev.fonte):'via Gemini');
         }else if(ev.tipo==='erro'){
           throw new Error(ev.mensagem||'Falha no Gemini.');
         }

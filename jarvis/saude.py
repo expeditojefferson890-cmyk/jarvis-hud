@@ -5,6 +5,7 @@ import platform
 import shutil
 import time
 
+from . import demo as demo_mod
 from .audio import encontrar_ffmpeg_hud, mic_diagnostico
 from .config import (
     CHAVE_GEMINI,
@@ -34,6 +35,22 @@ def _credenciais_gmail():
 def resumo(forcar=False):
     """Retorna o estado dos sistemas sem expor valores de credenciais."""
     agora = time.time()
+    if demo_mod.ativo:
+        return {
+            "ok": True,
+            "demo": True,
+            "versao": VERSAO,
+            "python": platform.python_version(),
+            "ffmpeg": "",
+            "gmail_token": False,
+            "gmail_credenciais": False,
+            "chaves": {"gemini": False, "groq": False, "openrouter": False},
+            "modelo_gemini": MODELO_GEMINI,
+            "microfone": {"dispositivo": "demonstração", "ativo": False, "nivel": 0.0},
+            "falhas": [],
+            "aviso": "Modo demonstração: dados simulados e nenhuma credencial usada.",
+            "atualizado": agora,
+        }
     if not forcar and _CACHE["dados"] and agora - _CACHE["em"] < _INTERVALO:
         return _CACHE["dados"]
 

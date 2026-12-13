@@ -7,6 +7,14 @@ O formato segue, de forma simplificada, o Keep a Changelog.
 
 ### Adicionado
 
+- **Modo demonstração** (`python hud_jarvis.py --demo` ou `JARVIS_DEMO=1`):
+  responde com dados fictícios sem chaves, sem rede e sem microfone. A HUD exibe
+  o selo de sistemas simulados; útil para avaliação e portfólio.
+- Licença MIT, substituindo a licença proprietária.
+- `env.exemplo` com os nomes das variáveis, sem valores.
+- `docs/COMO-GRAVAR.md` com roteiro de captura de tela e GIF.
+- README reescrito para portfólio: badges, diagrama em Mermaid, tabela de
+  decisões de engenharia, modo demo e limitações honestas.
 - `backup.py`: gera um `.zip` com código, documentação e testes, deixando de fora
   `.env`, credenciais OAuth, banco, cache, logs, áudio e histórico (salvo com
   `--com-historico`). Testado para não vazar segredos.
@@ -22,14 +30,14 @@ O formato segue, de forma simplificada, o Keep a Changelog.
   projeto; `assistente_email.py` também deixou de depender dele.
 - `requests` atualizado para 2.33.0, corrigindo duas vulnerabilidades.
 - `waitress` fixado em 3.0.2.
-- Cobertura mínima do projeto elevada de 55% para 78% (real: 81%).
+- Cobertura mínima do projeto elevada de 55% para 80% (real: 82%).
 - `MODELO_RESERVA` corrigido para `openrouter/free`.
 
 ### Testes
 
-- Suite passou de 187 para **242 testes**, com cobertura de **81%** do pacote
+- Suite passou de 187 para **260 testes**, com cobertura de **82%** do pacote
   `jarvis/`. Novos testes para `backup`, `config`, `estado`, cache de memória,
-  ferramentas e reserva do OpenRouter.
+  ferramentas, reserva do OpenRouter e modo demonstração.
 
 ## [1.0.0] - 2026-12-12
 

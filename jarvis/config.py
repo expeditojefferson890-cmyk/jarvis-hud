@@ -158,4 +158,4 @@ MODELO_GEMINI = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
 CAMINHO_MEMORIA = os.path.join(PASTA_BASE, "memoria.db")
 
 
-VERSAO = "1.0.0"
+VERSAO = "1.1.0"

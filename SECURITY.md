@@ -52,5 +52,6 @@ microfone e comandos locais. As ameacas relevantes sao:
 
 ## Reporte
 
-Este e um projeto privado. Falhas devem ser corrigidas diretamente pelo
-proprietario, sem publicacao de detalhes ou credenciais.
+Este e um projeto pessoal, publicado como portfolio. Falhas devem ser corrigidas
+diretamente pelo proprietario, sem publicacao de detalhes ou credenciais. Se o
+repositorio for publico, abra uma issue sem dados sensiveis.

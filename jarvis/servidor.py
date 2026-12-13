@@ -14,6 +14,7 @@ import psutil
 import webview
 from flask import Flask, Response, jsonify, request, send_from_directory, stream_with_context
 
+from . import demo as demo_mod
 from . import estado as estado_mod
 from . import saude as saude_mod
 from .audio import (
@@ -129,10 +130,12 @@ def telemetria():
         status = estado["status"]
     agora = datetime.now()
     resumo_saude = saude_mod.resumo()
+    demo = demo_mod.ativo
     return jsonify(
         status=status,
         versao=resumo_saude["versao"],
         saude=resumo_saude,
+        demo=demo,
         cpu=round(psutil.cpu_percent(interval=None), 1),
         ram=round(memoria.percent, 1),
         ram_usada=round(memoria.used / (1024 ** 3), 1),
@@ -141,10 +144,12 @@ def telemetria():
         bateria=round(bateria.percent, 1) if bateria else None,
         hora=agora.strftime("%H:%M:%S"),
         data=agora.strftime("%d/%m/%Y"),
-        mic_nivel=round(float(mic_diagnostico["nivel"]), 1),
-        mic_ativo=bool(mic_diagnostico["ativo"]),
-        mic_dispositivo=mic_diagnostico["dispositivo"],
-        mic_sem_sinal_seg=round(time.time() - float(mic_diagnostico["ultimo_sinal"]), 1),
+        mic_nivel=0.0 if demo else round(float(mic_diagnostico["nivel"]), 1),
+        mic_ativo=False if demo else bool(mic_diagnostico["ativo"]),
+        mic_dispositivo="demonstração" if demo else mic_diagnostico["dispositivo"],
+        mic_sem_sinal_seg=0.0 if demo else round(
+            time.time() - float(mic_diagnostico["ultimo_sinal"]), 1
+        ),
     )
 
 
@@ -160,6 +165,14 @@ _clima_cache = {"dados": None, "atualizado": 0.0}
 @app.route("/api/clima")
 def clima():
     """Clima de Araripe via wttr.in, com cache de 10 minutos."""
+    if demo_mod.ativo:
+        return jsonify(
+            temperatura="28",
+            condicao="Demonstração: céu limpo",
+            vento="12",
+            umidade="48",
+            demo=True,
+        )
     if time.time() - _clima_cache["atualizado"] < 600 and _clima_cache["dados"]:
         return jsonify(_clima_cache["dados"])
     dados_clima = _clima_cache["dados"] or {}
@@ -200,6 +213,8 @@ def api_ouvido_livre():
 @app.route("/api/escuta", methods=["POST"])
 def api_escuta():
     """Controla o ouvido: ligado/desligado e modo wake word x MIC contínuo."""
+    if demo_mod.ativo:
+        return jsonify(ok=True, ativo=False, continuo=False, demo=True)
     dados = request.get_json(silent=True) or {}
     ativo = bool(dados.get("ativo", True))
     modo = bool(dados.get("continuo", False))
@@ -257,6 +272,16 @@ def api_comando():
     texto = str(dados.get("texto", "")).strip()
     if not texto:
         return jsonify(erro="Comando vazio."), 400
+
+    if demo_mod.ativo:
+        resposta_demo = demo_mod.resposta(texto)
+        with trava_estado:
+            estado["ultimo_usuario"] = texto
+            estado["ultima_resposta"] = resposta_demo
+            estado["status"] = "FALANDO"
+        return jsonify(
+            resposta=resposta_demo, audio=None, fonte="demonstração", demo=True
+        )
 
     with trava_estado:
         estado["ultimo_usuario"] = texto
@@ -335,6 +360,24 @@ def api_chat():
     texto = str(dados.get("texto", "")).strip()
     if not texto:
         return jsonify(erro="Comando vazio."), 400
+
+    if demo_mod.ativo:
+        def fluxo_demo():
+            texto_demo = demo_mod.resposta(texto)
+            for frase in dividir_frases(texto_demo)[0] or [texto_demo]:
+                yield json.dumps(
+                    {"tipo": "frase", "texto": frase, "audio": None},
+                    ensure_ascii=False,
+                ) + "\n"
+            yield json.dumps(
+                {"tipo": "fim", "resposta": texto_demo, "fonte": "demonstração"},
+                ensure_ascii=False,
+            ) + "\n"
+
+        with trava_estado:
+            estado["ultimo_usuario"] = texto
+            estado["status"] = "FALANDO"
+        return Response(fluxo_demo(), mimetype="application/x-ndjson")
     
     tratado, resposta_confirmacao = avancar_confirmacao(texto)
     if tratado:
@@ -475,10 +518,15 @@ def api_chat():
 
 
 def main():
-    prompt_sistema()
-    iniciar_cliente_gemini()
-    threading.Thread(target=worker_tts, daemon=True).start()
-    atexit.register(encerrar_worker_tts)
+    demo_mod.configurar_por_argumentos()
+    if demo_mod.ativo:
+        LOG.info("MODO DEMONSTRACAO ativo: sem credenciais, sem rede e sem microfone.")
+        print("[HUD] Modo demonstracao ativo.", flush=True)
+    else:
+        prompt_sistema()
+        iniciar_cliente_gemini()
+        threading.Thread(target=worker_tts, daemon=True).start()
+        atexit.register(encerrar_worker_tts)
 
     def servir():
         """Waitress em vez do servidor de desenvolvimento do Flask."""
@@ -493,10 +541,11 @@ def main():
     threading.Thread(target=servir, daemon=True).start()
     time.sleep(0.8)
     LOG.info("Servidor local na porta %s, senhor.", PORTA)
-    ouvido_ativo.set()
-    threading.Thread(target=iniciar_ouvido, daemon=True).start()
+    if not demo_mod.ativo:
+        ouvido_ativo.set()
+        threading.Thread(target=iniciar_ouvido, daemon=True).start()
     janela = webview.create_window(
-        "J.A.R.V.I.S. // HUD",
+        "J.A.R.V.I.S. // HUD // DEMONSTRACAO" if demo_mod.ativo else "J.A.R.V.I.S. // HUD",
         f"http://127.0.0.1:{PORTA}/",
         width=1280,
         height=820,

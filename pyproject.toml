@@ -5,7 +5,7 @@ description = "Assistente pessoal J.A.R.V.I.S. com HUD, voz, e-mails e ferrament
 readme = "README.md"
 requires-python = ">=3.11"
 authors = [{ name = "Senhor" }]
-license = { text = "Proprietary" }
+license = { text = "MIT" }
 
 [tool.ruff]
 line-length = 110
@@ -27,7 +27,7 @@ omit = ["jarvis/web/*"]
 [tool.coverage.report]
 show_missing = true
 skip_covered = true
-fail_under = 78
+fail_under = 80
 exclude_lines = [
     "if __name__ == .__main__.:",
     "raise NotImplementedError",

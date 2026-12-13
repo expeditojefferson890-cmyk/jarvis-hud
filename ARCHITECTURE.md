@@ -31,6 +31,7 @@ hud_jarvis.py  ->  jarvis.servidor.main()
 | `jarvis/cerebro.py` | Gemini, Groq, OpenRouter, prompts e streaming NDJSON. |
 | `jarvis/audio.py` | edge-tts, voz local, captura FFmpeg, wake word e barge-in. |
 | `jarvis/saude.py` | Diagnostico resumido para a HUD e para `/api/saude`. |
+| `jarvis/demo.py` | Modo demonstracao: respostas ficticias sem credenciais, rede ou microfone. |
 | `jarvis/servidor.py` | Rotas Flask, token local, janela nativa e ponto de entrada. |
 | `jarvis/web/` | HTML, CSS e JavaScript da HUD. |
 
@@ -62,3 +63,5 @@ hud_jarvis.py  ->  jarvis.servidor.main()
 - Log rotativo em `logs/hud.log` e historico em SQLite para sobreviver a reinicio.
 - Um unico pacote Python, sem framework de interface: menos dependencia, menos
   superficie de falha.
+- Modo demonstracao (`--demo`) desvia o nucleo, o ouvido e a rede, para que a HUD
+  possa ser avaliada sem credencial alguma.
