@@ -7,6 +7,7 @@ Nao toca na rede: substitui o servico do Gmail por um duble em memoria.
 import base64
 import os
 import sys
+import types
 import unittest
 from email import message_from_bytes
 
@@ -33,11 +34,15 @@ def _mensagem_api(id_msg="abc123", assunto="Assunto de teste", remetente="remete
     }
 
 
+EXECUCOES = []
+
+
 class FakeExec:
     def __init__(self, valor):
         self.valor = valor
 
-    def execute(self):
+    def execute(self, **kwargs):
+        EXECUCOES.append(kwargs)
         return self.valor
 
 
@@ -81,6 +86,7 @@ class FakeService:
 
 class GerenciadorPorAPI(unittest.TestCase):
     def setUp(self):
+        EXECUCOES.clear()
         self.servico = FakeService([
             _mensagem_api("aaa", "Antigo", data=1),
             _mensagem_api("bbb", "Recente", data=2),
@@ -133,6 +139,74 @@ class GerenciadorPorAPI(unittest.TestCase):
         g._servico = lambda: self.servico
         lista = g.listar_emails(limite=1)
         self.assertEqual(lista[0]["assunto"], "")
+
+    def test_listar_limita_a_cinquenta(self):
+        g.listar_emails(limite=999)
+        chamada = next(c for c in self.mensagens.chamadas if c[0] == "list")
+        self.assertEqual(chamada[1]["maxResults"], 50)
+
+    def test_lista_vazia_nao_quebra(self):
+        self.servico = FakeService([])
+        g._servico = lambda: self.servico
+        self.assertEqual(g.listar_emails(limite=10), [])
+
+    def test_execucao_usa_retry(self):
+        g.listar_emails(limite=1)
+        self.assertTrue(EXECUCOES)
+        self.assertTrue(all(item.get("num_retries") == 3 for item in EXECUCOES))
+
+    def test_corpo_html_vira_texto(self):
+        payload = {
+            "mimeType": "text/html",
+            "headers": [{"name": "From", "value": "a@b.com"}],
+            "body": {
+                "data": base64.urlsafe_b64encode(
+                    b"<p>Ola <b>senhor</b></p><script>alert(1)</script>"
+                ).decode()
+            },
+        }
+        self.assertEqual(g._corpo_texto(payload), "Ola senhor")
+
+    def test_multipart_prefere_text_plain(self):
+        payload = {
+            "mimeType": "multipart/alternative",
+            "headers": [],
+            "parts": [
+                {"mimeType": "text/plain", "headers": [], "body": {"data": base64.urlsafe_b64encode(b"simples").decode()}},
+                {"mimeType": "text/html", "headers": [], "body": {"data": base64.urlsafe_b64encode(b"<b>html</b>").decode()}},
+            ],
+        }
+        self.assertEqual(g._corpo_texto(payload), "simples")
+
+    def test_anexo_texto_ignorado(self):
+        payload = {
+            "mimeType": "multipart/mixed",
+            "headers": [],
+            "parts": [
+                {
+                    "mimeType": "text/plain",
+                    "filename": "anexo.txt",
+                    "headers": [{"name": "Content-Disposition", "value": "attachment"}],
+                    "body": {"data": base64.urlsafe_b64encode(b"ANEXO").decode()},
+                },
+                {"mimeType": "text/html", "headers": [], "body": {"data": base64.urlsafe_b64encode(b"<p>CORPO</p>").decode()}},
+            ],
+        }
+        self.assertEqual(g._corpo_texto(payload), "CORPO")
+
+    def test_traduz_erro_401_403_429_e_500(self):
+        for status, trecho in (
+            (401, "autorizar_gmail.py"),
+            (403, "Gmail API"),
+            (429, "Cota"),
+            (500, "instavel"),
+        ):
+            erro = types.SimpleNamespace(resp=types.SimpleNamespace(status=status))
+            self.assertIn(trecho, g._traduzir_erro(erro))
+
+    def test_envio_recusa_destinatario_invalido(self):
+        with self.assertRaises(ValueError):
+            g.enviar_email("sem-arroba", "Oi", "Corpo")
 
     def test_sem_token_orienta_autorizar(self):
         original = g.ARQUIVO_TOKEN
