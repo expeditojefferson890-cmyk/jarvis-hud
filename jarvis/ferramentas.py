@@ -8,8 +8,8 @@ import threading
 import time
 
 from .config import PASTA_BASE, SESSAO_HUD, TEMPO_NUCLEO
+from .estado import estado
 from .texto import limpar_resposta, normalizar
-
 
 _modulo_email = None
 
@@ -101,7 +101,7 @@ def ler_emails():
     except Exception as erro:
         return f"Falha ao ler e-mails, senhor: {erro}"
 
-    linhas = [l.strip() for l in (resultado.stdout or "").splitlines() if l.strip()]
+    linhas = [linha.strip() for linha in (resultado.stdout or "").splitlines() if linha.strip()]
     itens = []
     for indice, linha in enumerate(linhas):
         if not linha.startswith("De:"):
@@ -121,7 +121,12 @@ def eh_acao(texto):
     t = normalizar(texto)
     if re.search(r"\b(noticias|novidades|manchetes|resumo do dia)\b", t):
         return True
-    if re.search(r"\b(ler|leia|lea|listar|mostrar|verificar|checar|veja)\b.{0,40}\b(e-?mails?|caixa de entrada|inbox)\b", t):
+    if re.search(
+        r"\b(ler|leia|lea|liste|listar|mostre|mostrar|verifique|verificar|"
+        r"cheque|checa|checar|veja|ve|conte|conta)\b"
+        r".{0,40}\b(e-?mails?|caixa de entrada|inbox)\b",
+        t,
+    ):
         return True
     if re.search(
         r"\b(abra|abre|abrir|crie|criar|edite|editar|apague|apagar|mova|mover|"
@@ -150,7 +155,11 @@ def executar_acao(texto):
 
     if re.search(r"\b(noticias|novidades|manchetes|resumo do dia)\b", t):
         resultado = rodar(os.path.join(PASTA_BASE, "noticias.py"))
-        linhas = [l.strip() for l in (resultado.stdout or "").splitlines() if re.match(r"^\d+\.", l.strip())]
+        linhas = [
+            linha.strip()
+            for linha in (resultado.stdout or "").splitlines()
+            if re.match(r"^\d+\.", linha.strip())
+        ]
         if not linhas:
             return "Não consegui buscar notícias agora, senhor."
         return "Cinco destaques, senhor: " + " ".join(linhas[:5])[:420]
@@ -181,6 +190,28 @@ PALAVRAS_NEUTRAS = {
 
 
 ACOES_CRITICAS = {"excluir_email", "enviar_email"}
+
+
+PEDIDO_DE_LEITURA = re.compile(
+    r"\b(ler|leia|listar|liste|mostrar|mostre|resumir|resuma|verificar|verifique|"
+    r"checar|cheque|quais|o que chegou)\b.{0,60}\b"
+    r"(e-?mails?|caixa de entrada|inbox|noticias|manchetes)\b"
+)
+
+VERBOS_DE_ACAO = re.compile(
+    r"\b(crie|criar|escreva|escrever|salve|salvar|edite|editar|apague|apagar|"
+    r"mova|mover|envie|enviar|responda|responder|marque|marcar|organize|"
+    r"organizar|mande|mandar|execute|executar|rode|rodar|instale|instalar|"
+    r"baixe|baixar|abra|abrir)\b"
+)
+
+
+def pedido_autoriza_acao(texto):
+    """Um turno que so pede leitura nao pode autorizar acoes disparadas por conteudo."""
+    normalizado = normalizar(texto)
+    if not PEDIDO_DE_LEITURA.search(normalizado):
+        return True
+    return bool(VERBOS_DE_ACAO.search(normalizado))
 
 
 acao_pendente = {
@@ -313,9 +344,19 @@ def avancar_confirmacao(texto):
 
 def executar_ferramenta(nome, argumentos):
     if nome in ACOES_CRITICAS:
+        if not pedido_autoriza_acao(estado.get("ultimo_usuario", "")):
+            return (
+                "Não vou iniciar uma ação a partir do conteúdo de um e-mail ou notícia, "
+                "senhor. Se deseja isso, peça diretamente em uma nova mensagem."
+            )
         return registrar_pendencia(nome, argumentos, descricao_acao(nome, argumentos))
 
     if nome == "delegar_ao_opencode":
+        if not pedido_autoriza_acao(estado.get("ultimo_usuario", "")):
+            return (
+                "Não vou executar uma ação a partir do conteúdo de um e-mail ou notícia, "
+                "senhor. Se deseja isso, peça diretamente em uma nova mensagem."
+            )
         pedido = str(argumentos.get("pedido", ""))
         if precisa_confirmacao(pedido):
             return registrar_pendencia(nome, argumentos, descricao_acao(nome, argumentos))
