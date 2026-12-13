@@ -15,12 +15,17 @@ Os scripts desta pasta continuam operando em modo somente leitura.
 
 ### Arquivos
 
-- `.env` — guarda as credenciais (senha de app do Gmail e chave da OpenRouter).
+- `.env` — guarda as credenciais restantes (e-mail da conta e chave da OpenRouter).
   Está no `.gitignore`: nunca vai para o controle de versão.
+- `credentials.json` e `token.json` — credencial OAuth e autorização do Gmail.
+  Ficam fora do Git; nunca copiar, exibir ou versionar.
 - `config.py` — lê o `.env` e exporta as variáveis para os scripts, sem libs extras.
-- `ler_emails.py` — conecta ao Gmail por IMAP (`imap.gmail.com`), seleciona a
-  caixa de entrada em modo `readonly=True` e imprime os **últimos 10 e-mails**
-  (remetente e assunto). É o script "bruto", só listagem.
+- `gerenciador_emails.py` — módulo de e-mail pela API do Gmail (OAuth2), com
+  IDs de mensagem em texto. É a base de todos os scripts desta pasta.
+- `autorizar_gmail.py` — abre o navegador para autorizar o Gmail e grava o
+  `token.json`. Rodar uma vez, ou quando a autorização for revogada.
+- `ler_emails.py` — usa o `gerenciador_emails` em modo somente leitura e imprime
+  os **últimos 10 e-mails** (remetente e assunto). É o script "bruto", só listagem.
 - `assistente_email.py` — carrega os **últimos 20 e-mails** da mesma forma e abre
   um conversador no terminal: faço perguntas e ele responde em português usando
   `litellm` com o modelo `openrouter/openrouter/free`. Digitar `sair` ou `exit`
@@ -46,7 +51,7 @@ impedindo a conexão. Foi corrigido para `imap.gmail.com`.
 
 ```bash
 # Instalar dependências (uma vez)
-pip install litellm sounddevice scipy numpy SpeechRecognition edge-tts pygame
+pip install litellm google-auth-oauthlib google-api-python-client sounddevice scipy numpy SpeechRecognition edge-tts pygame
 
 # Listar os últimos 10 e-mails
 python ler_emails.py

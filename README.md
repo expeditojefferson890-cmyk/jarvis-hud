@@ -10,16 +10,23 @@ entrada que funcionam juntos: wake word, microfone contínuo e texto.
 - Python 3.11 ou superior.
 - FFmpeg no PATH (ou instalado via WinGet: `winget install Gyan.FFmpeg`).
 - Credenciais no `.env` (nunca versionado):
-  - `GMAIL_EMAIL`, `GMAIL_APP_PASSWORD` (IMAP/SMTP)
+  - `GMAIL_EMAIL` (conta do Gmail)
   - `GEMINI_API_KEY` (cérebro principal), `GROQ_API_KEY` (cérebro rápido)
   - `OPENROUTER_API_KEY` (reserva)
+- Autorização do Gmail por OAuth2: `credentials.json` em `meu_projeto_ia 02/`,
+  baixado do Google Cloud como cliente do tipo "Aplicativo para computador".
+  O `token.json` é gerado na primeira autorização. Ambos ficam fora do Git.
 
 ## Instalação
 
 ```powershell
 python -m pip install -r requirements.txt
 ffmpeg -version
+python "meu_projeto_ia 02/autorizar_gmail.py"
 ```
+
+O último comando abre o navegador uma única vez; depois disso o token é renovado
+sozinho. Se a autorização for revogada, rode-o de novo.
 
 ## Como rodar
 
@@ -65,6 +72,7 @@ requirements.txt     dependências com versões fixas
 tests/               testes (unittest)
 logs/                log rotativo da HUD
 legado/              código antigo, não executado
+meu_projeto_ia 02/   e-mails (OAuth), scripts e credenciais fora do Git
 ```
 
 ## Segurança
@@ -82,7 +90,7 @@ python -m unittest discover -s tests -v
 
 ## Limitações conhecidas
 
-- O Gmail usa senha de aplicativo; a migração para OAuth2 está pendente e exige
-  credencial criada no Google Cloud pelo proprietário.
+- O Gmail usa OAuth2 e a API oficial; se o Google expirar ou revogar o acesso,
+  rode novamente `python "meu_projeto_ia 02/autorizar_gmail.py"`.
 - Se o microfone ficar em silêncio digital, a HUD avisa no log e na telemetria;
   verifique o mudo físico e a permissão de microfone do Windows.

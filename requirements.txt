@@ -14,6 +14,9 @@ onnxruntime==1.32.0
 huggingface-hub==2.5.0
 groq==1.7.0
 litellm==1.81.10
+google-auth==2.63.1
+google-auth-oauthlib==1.5.0
+google-api-python-client==2.202.0
 
 # Servidor local (opcional; sem ele a HUD usa o servidor de desenvolvimento do Flask)
 waitress>=3.0

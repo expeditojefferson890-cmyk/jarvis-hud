@@ -558,11 +558,11 @@ def ferramentas_gemini():
                        "filtro": types.Schema(type="STRING", description="Filtro opcional de busca"),
                    }),
             funcao("ler_conteudo_email", "Le o conteudo completo de um e-mail especifico.",
-                   {"id_email": types.Schema(type="INTEGER", description="Id do e-mail")}),
+                   {"id_email": types.Schema(type="STRING", description="Id do e-mail")}),
             funcao("marcar_como_lido", "Marca um e-mail da caixa de entrada como lido.",
-                   {"id_email": types.Schema(type="INTEGER", description="Id do e-mail")}),
+                   {"id_email": types.Schema(type="STRING", description="Id do e-mail")}),
             funcao("excluir_email", "Move um e-mail para a lixeira.",
-                   {"id_email": types.Schema(type="INTEGER", description="Id do e-mail")}),
+                   {"id_email": types.Schema(type="STRING", description="Id do e-mail")}),
             funcao("enviar_email", "Envia um e-mail.",
                    {
                        "destinatario": types.Schema(type="STRING", description="Endereco de e-mail do destinatario"),
@@ -575,13 +575,20 @@ def ferramentas_gemini():
     ]
 
 
+_modulo_email = None
+
+
 def _modulo_gerenciador():
+    global _modulo_email
+    if _modulo_email is not None:
+        return _modulo_email
     import importlib.util
 
     caminho = os.path.join(PASTA_BASE, "meu_projeto_ia 02", "gerenciador_emails.py")
     spec = importlib.util.spec_from_file_location("gerenciador_emails", caminho)
     modulo = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(modulo)
+    _modulo_email = modulo
     return modulo
 
 
@@ -643,7 +650,7 @@ def registrar_pendencia(nome, argumentos, descricao):
 def _executar_pendente(nome, argumentos):
     if nome == "excluir_email":
         modulo = _modulo_gerenciador()
-        return modulo.excluir_email(int(argumentos.get("id_email") or 0))
+        return modulo.excluir_email(str(argumentos.get("id_email") or ""))
     if nome == "enviar_email":
         modulo = _modulo_gerenciador()
         return modulo.enviar_email(
@@ -743,10 +750,10 @@ def executar_ferramenta(nome, argumentos):
         return modulo.listar_emails(int(argumentos.get("limite") or 10), argumentos.get("filtro") or None)
     if nome == "ler_conteudo_email":
         modulo = _modulo_gerenciador()
-        return modulo.ler_conteudo_email(int(argumentos.get("id_email") or 0))
+        return modulo.ler_conteudo_email(str(argumentos.get("id_email") or ""))
     if nome == "marcar_como_lido":
         modulo = _modulo_gerenciador()
-        return modulo.marcar_como_lido(int(argumentos.get("id_email") or 0))
+        return modulo.marcar_como_lido(str(argumentos.get("id_email") or ""))
     return "Ação não reconhecida, senhor."
 
 
@@ -773,11 +780,11 @@ def ferramentas_openai():
              {"limite": {"type": "integer", "description": "Quantidade maxima de e-mails (padrao 10)"},
               "filtro": {"type": "string", "description": "Filtro opcional de busca"}}),
         func("ler_conteudo_email", "Le o conteudo completo de um e-mail especifico.",
-             {"id_email": {"type": "integer", "description": "Id do e-mail"}}),
+             {"id_email": {"type": "string", "description": "Id do e-mail"}}),
         func("marcar_como_lido", "Marca um e-mail da caixa de entrada como lido.",
-             {"id_email": {"type": "integer", "description": "Id do e-mail"}}),
+             {"id_email": {"type": "string", "description": "Id do e-mail"}}),
         func("excluir_email", "Move um e-mail para a lixeira.",
-             {"id_email": {"type": "integer", "description": "Id do e-mail"}}),
+             {"id_email": {"type": "string", "description": "Id do e-mail"}}),
         func("enviar_email", "Envia um e-mail.",
              {"destinatario": {"type": "string", "description": "Endereco de e-mail do destinatario"},
               "assunto": {"type": "string", "description": "Assunto do e-mail"},

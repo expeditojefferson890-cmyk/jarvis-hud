@@ -8,6 +8,8 @@ venv/
 .env
 .env.*
 *.env
+credentials.json
+token.json
 
 # Audio e cache gerados pela HUD
 hud_audio/

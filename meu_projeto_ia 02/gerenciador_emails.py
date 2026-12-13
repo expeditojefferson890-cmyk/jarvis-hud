@@ -1,33 +1,65 @@
-import imaplib
-import smtplib
+"""Gerenciador de e-mails do Gmail por OAuth2 e API oficial.
+
+Identificadores: o Gmail usa IDs de mensagem em texto (nao numero de sequencia),
+que permanecem estaveis mesmo depois de exclusoes.
+
+Autorizacao: o token fica em token.json; se nao existir, rode
+    python autorizar_gmail.py
+uma vez, no terminal, para abrir o navegador.
+"""
+
+import base64
 import os
-import email
+import threading
 from email.header import decode_header
 from email.mime.text import MIMEText
 
-from config import carregar_env
+from google.auth.transport.requests import Request
+from google.oauth2.credentials import Credentials
+from googleapiclient.discovery import build
+from googleapiclient.errors import HttpError
 
-carregar_env()
-EMAIL = os.environ.get("GMAIL_EMAIL", "")
-SENHA_APP = os.environ.get("GMAIL_APP_PASSWORD", "")
+PASTA = os.path.dirname(os.path.abspath(__file__))
+ARQUIVO_CREDENCIAIS = os.path.join(PASTA, "credentials.json")
+ARQUIVO_TOKEN = os.path.join(PASTA, "token.json")
 
-# UID (identificador estavel) em vez de numero de sequencia: o numero muda
-# depois de qualquer exclusao, e apagar o e-mail errado nao tem volta.
-FONTE = os.environ.get("GMAIL_PASTA", "INBOX")
-PASTA_LIXEIRA = os.environ.get("GMAIL_LIXEIRA", "[Gmail]/Trash")
+SCOPES = [
+    "https://www.googleapis.com/auth/gmail.modify",
+    "https://www.googleapis.com/auth/gmail.send",
+]
 
-
-def _conectar():
-    mail = imaplib.IMAP4_SSL("imap.gmail.com")
-    mail.login(EMAIL, SENHA_APP)
-    return mail
+_lock = threading.Lock()
+_servico_cache = None
 
 
-def _abrir_caixa(mail, pasta=FONTE):
-    status, dados = mail.select(pasta, readonly=False)
-    if status != "OK":
-        raise RuntimeError(f"Nao consegui abrir a pasta {pasta}.")
-    return dados
+def _carregar_credenciais():
+    if not os.path.exists(ARQUIVO_TOKEN):
+        raise RuntimeError(
+            "Autorizacao do Gmail pendente, senhor. Rode uma vez: "
+            "python autorizar_gmail.py"
+        )
+    credenciais = Credentials.from_authorized_user_file(ARQUIVO_TOKEN, SCOPES)
+    if not credenciais.valid:
+        if credenciais.expired and credenciais.refresh_token:
+            credenciais.refresh(Request())
+            with open(ARQUIVO_TOKEN, "w", encoding="utf-8") as destino:
+                destino.write(credenciais.to_json())
+        else:
+            raise RuntimeError(
+                "Autorizacao do Gmail expirada ou revogada. Rode: "
+                "python autorizar_gmail.py"
+            )
+    return credenciais
+
+
+def _servico():
+    global _servico_cache
+    with _lock:
+        if _servico_cache is None:
+            _servico_cache = build(
+                "gmail", "v1", credentials=_carregar_credenciais(), cache_discovery=False
+            )
+        return _servico_cache
 
 
 def _texto_cabecalho(valor):
@@ -47,125 +79,150 @@ def _texto_cabecalho(valor):
     return "".join(saida)
 
 
-def _corpo_texto(msg):
-    """Extrai o primeiro trecho text/plain, respeitando o charset declarado."""
-    try:
-        if msg.is_multipart():
-            for parte in msg.walk():
-                if parte.get_content_type() != "text/plain":
-                    continue
-                if "attachment" in str(parte.get("Content-Disposition") or ""):
-                    continue
-                bruto = parte.get_payload(decode=True) or b""
-                return bruto.decode(parte.get_content_charset() or "utf-8", errors="ignore")
-            return ""
-        bruto = msg.get_payload(decode=True) or b""
-        return bruto.decode(msg.get_content_charset() or "utf-8", errors="ignore")
-    except Exception:
-        return ""
-
-
-def _detalhes(msg):
+def _cabecalhos(payload):
     return {
-        "remetente": _texto_cabecalho(msg["From"]),
-        "assunto": _texto_cabecalho(msg["Subject"]),
-        "corpo": _corpo_texto(msg),
+        str(item.get("name", "")).lower(): item.get("value", "")
+        for item in payload.get("headers", [])
     }
 
 
-def _buscar_uid(mail, id_email):
-    """Busca uma mensagem pelo UID e devolve o objeto de e-mail."""
-    status, dados = mail.uid("FETCH", str(int(id_email)), "(RFC822)")
-    if status != "OK" or not dados or not dados[0] or not isinstance(dados[0], tuple):
-        raise RuntimeError(f"E-mail de UID {id_email} nao encontrado.")
-    return email.message_from_bytes(dados[0][1])
+def _charset(payload):
+    for parte in str(payload.get("headers", [])).split(";"):
+        if "charset=" in parte.lower():
+            return parte.split("=")[-1].strip('" ').strip()
+    return "utf-8"
+
+
+def _corpo_texto(payload):
+    """Primeiro text/plain da mensagem, ignorando anexos e respeitando o charset."""
+    if not payload:
+        return ""
+    if payload.get("mimeType") == "text/plain":
+        dados = payload.get("body", {}).get("data")
+        if dados:
+            try:
+                bruto = base64.urlsafe_b64decode(dados.encode("utf-8"))
+                return bruto.decode(_charset(payload), errors="ignore")
+            except Exception:
+                return ""
+    for parte in payload.get("parts", []) or []:
+        texto = _corpo_texto(parte)
+        if texto:
+            return texto
+    return ""
+
+
+def _detalhes(mensagem):
+    payload = mensagem.get("payload", {})
+    cabecalhos = _cabecalhos(payload)
+    return {
+        "remetente": _texto_cabecalho(cabecalhos.get("from")),
+        "assunto": _texto_cabecalho(cabecalhos.get("subject")),
+        "corpo": _corpo_texto(payload),
+    }
+
+
+def _traduzir_erro(erro):
+    status = getattr(getattr(erro, "resp", None), "status", None)
+    if status == 403:
+        return (
+            "O Gmail recusou o acesso. Verifique se a Gmail API esta ativa no "
+            "Google Cloud e se a conta autorizou os escopos."
+        )
+    if status == 401:
+        return "Credencial do Gmail invalida ou expirada. Rode: python autorizar_gmail.py"
+    return f"Falha ao falar com o Gmail: {erro}"
 
 
 def listar_emails(limite=10, filtro=None):
-    """Lista e-mails da INBOX (somente leitura). O campo 'id' e o UID, nao a sequencia."""
-    mail = _conectar()
+    """Lista os e-mails mais recentes da INBOX, do mais novo para o mais antigo."""
     try:
-        _abrir_caixa(mail)
-        status, mensagens = mail.uid("SEARCH", None, "ALL")
-        uids = mensagens[0].split() if mensagens and mensagens[0] else []
-        selecionados = uids[-int(limite):] if limite else uids[-10:]
+        servico = _servico()
+        consulta = {
+            "userId": "me",
+            "labelIds": ["INBOX"],
+            "maxResults": int(limite) if limite else 10,
+        }
+        if filtro:
+            consulta["q"] = str(filtro)
+        resposta = servico.users().messages().list(**consulta).execute()
+        mensagens = resposta.get("messages", [])
         resultado = []
-        for uid in reversed(selecionados):
-            status, dados = mail.uid("FETCH", uid, "(RFC822)")
-            if status != "OK" or not dados or not isinstance(dados[0], tuple):
-                continue
-            info = _detalhes(email.message_from_bytes(dados[0][1]))
-            if filtro:
-                alvo = (info["assunto"] + " " + info["remetente"]).lower()
-                if filtro.lower() not in alvo:
-                    continue
-            resultado.append({"id": int(uid), **info})
+        for resumo in mensagens:
+            completa = (
+                servico.users()
+                .messages()
+                .get(userId="me", id=resumo["id"], format="full")
+                .execute()
+            )
+            info = _detalhes(completa)
+            info["id"] = str(completa.get("id") or resumo["id"])
+            info["_data"] = int(completa.get("internalDate", 0) or 0)
+            resultado.append(info)
+        resultado.sort(key=lambda item: item["_data"], reverse=True)
+        for item in resultado:
+            item.pop("_data", None)
         return resultado
-    finally:
-        try:
-            mail.logout()
-        except Exception:
-            pass
+    except HttpError as erro:
+        raise RuntimeError(_traduzir_erro(erro)) from erro
 
 
 def ler_conteudo_email(id_email):
-    """Retorna remetente, assunto e corpo completo de um e-mail, pelo UID."""
-    mail = _conectar()
+    """Retorna remetente, assunto e corpo completo de um e-mail, pelo ID do Gmail."""
     try:
-        _abrir_caixa(mail)
-        info = _detalhes(_buscar_uid(mail, id_email))
-        info["id"] = int(id_email)
-        return info
-    finally:
-        try:
-            mail.logout()
-        except Exception:
-            pass
+        completa = (
+            _servico()
+            .users()
+            .messages()
+            .get(userId="me", id=str(id_email), format="full")
+            .execute()
+        )
+    except HttpError as erro:
+        raise RuntimeError(_traduzir_erro(erro)) from erro
+    info = _detalhes(completa)
+    info["id"] = str(completa.get("id") or id_email)
+    return info
 
 
 def marcar_como_lido(id_email):
-    """Marca o e-mail com o flag \\Seen (lido), identificado pelo UID."""
-    mail = _conectar()
+    """Remove o rotulo UNREAD (marca como lido)."""
     try:
-        _abrir_caixa(mail)
-        status, _ = mail.uid("STORE", str(int(id_email)), "+FLAGS", "(\\Seen)")
-        if status != "OK":
-            raise RuntimeError(f"Nao consegui marcar o e-mail {id_email} como lido.")
-        return f"E-mail {id_email} marcado como lido."
-    finally:
-        try:
-            mail.logout()
-        except Exception:
-            pass
+        _servico().users().messages().modify(
+            userId="me", id=str(id_email), body={"removeLabelIds": ["UNREAD"]}
+        ).execute()
+    except HttpError as erro:
+        raise RuntimeError(_traduzir_erro(erro)) from erro
+    return f"E-mail {id_email} marcado como lido."
 
 
 def excluir_email(id_email):
-    """Move o e-mail (UID) para a lixeira do Gmail. Nunca apaga em definitivo."""
-    mail = _conectar()
+    """Move o e-mail para a lixeira do Gmail. Nunca apaga em definitivo."""
     try:
-        _abrir_caixa(mail)
-        status, _ = mail.uid("COPY", str(int(id_email)), PASTA_LIXEIRA)
-        if status != "OK":
-            raise RuntimeError(
-                f"Nao consegui mover o e-mail {id_email} para a lixeira."
-            )
-        mail.uid("STORE", str(int(id_email)), "+FLAGS", "(\\Deleted)")
-        mail.expunge()
-        return f"E-mail {id_email} movido para a lixeira."
-    finally:
-        try:
-            mail.logout()
-        except Exception:
-            pass
+        _servico().users().messages().modify(
+            userId="me",
+            id=str(id_email),
+            body={"addLabelIds": ["TRASH"], "removeLabelIds": ["INBOX", "UNREAD"]},
+        ).execute()
+    except HttpError as erro:
+        raise RuntimeError(_traduzir_erro(erro)) from erro
+    return f"E-mail {id_email} movido para a lixeira."
 
 
 def enviar_email(destinatario, assunto, corpo):
-    """Envia um e-mail via SMTP SSL do Gmail."""
+    """Envia um e-mail pela API do Gmail."""
+    from config import carregar_env
+
+    carregar_env()
+    remetente = os.environ.get("GMAIL_EMAIL", "me")
     msg = MIMEText(corpo, "plain", "utf-8")
     msg["Subject"] = assunto
-    msg["From"] = EMAIL
+    msg["From"] = remetente
     msg["To"] = destinatario
-    with smtplib.SMTP_SSL("smtp.gmail.com", 465) as server:
-        server.login(EMAIL, SENHA_APP)
-        server.send_message(msg)
+    bruto = base64.urlsafe_b64encode(msg.as_bytes()).decode("utf-8")
+    try:
+        _servico().users().messages().send(
+            userId="me", body={"raw": bruto}
+        ).execute()
+    except HttpError as erro:
+        raise RuntimeError(_traduzir_erro(erro)) from erro
     return f"E-mail enviado para {destinatario}."
