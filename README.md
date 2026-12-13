@@ -4,7 +4,7 @@
 
 **Assistente pessoal local com voz, HUD reativa e ferramentas reais: Gmail, notícias e um agente de código.**
 
-![Testes](https://img.shields.io/badge/testes-260%20passando-brightgreen)
+![Testes](https://img.shields.io/badge/testes-261%20passando-brightgreen)
 ![Cobertura](https://img.shields.io/badge/cobertura-82%25-brightgreen)
 ![Python](https://img.shields.io/badge/python-3.12-blue)
 ![Plataforma](https://img.shields.io/badge/plataforma-Windows-0078D6)
@@ -73,7 +73,7 @@ Detalhes e riscos residuais em [SECURITY.md](SECURITY.md).
 ## Qualidade
 
 ```powershell
-python -m unittest discover -s tests -v      # 260 testes
+python -m unittest discover -s tests -v      # 261 testes
 python -m coverage run --source=jarvis -m unittest discover -s tests
 python -m coverage report                    # 82%
 python -m ruff check .                       # lint e imports

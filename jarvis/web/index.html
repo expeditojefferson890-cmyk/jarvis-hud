@@ -3,67 +3,187 @@
 <head>
 <meta charset="utf-8">
 <meta name="jarvis-token" content="__TOKEN__">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>J.A.R.V.I.S. // HUD</title>
+<link rel="stylesheet" href="/static/fonts.css">
 <link rel="stylesheet" href="/static/style.css">
 </head>
 <body data-status="STANDBY">
-<div class="bokeh"><i></i><i></i><i></i></div>
+<div class="fundo" aria-hidden="true">
+  <div class="brilho brilho-a"></div>
+  <div class="brilho brilho-b"></div>
+  <div class="grade"></div>
+  <div class="vinheta"></div>
+</div>
+
 <div class="hud">
-  <header>
-    <div class="brand">J.A.R.V.I.S.</div>
-    <div class="titulo">Assistente pessoal // HUD [Mark VII]</div>
-    <div class="cabecalho-direito"><span>Ns 45-10</span><b>JARVIS</b></div>
-    <div class="status" id="status">STANDBY</div>
+  <header class="topo">
+    <div class="identidade">
+      <svg class="marca" viewBox="0 0 48 48" aria-hidden="true">
+        <circle cx="24" cy="24" r="19" fill="none" stroke="currentColor" stroke-opacity=".35"/>
+        <circle cx="24" cy="24" r="6" fill="none" stroke="currentColor" stroke-width="2"/>
+        <circle cx="24" cy="24" r="2" fill="currentColor"/>
+        <g stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <path d="M24 2v6M24 40v6M2 24h6M40 24h6"/>
+        </g>
+        <g stroke="currentColor" stroke-opacity=".55" stroke-linecap="round">
+          <path d="M8.5 8.5l4 4M35.5 35.5l4 4M39.5 8.5l-4 4M12.5 35.5l-4 4"/>
+        </g>
+      </svg>
+      <div class="nome-bloco">
+        <div class="nome">J.A.R.V.I.S.<span class="tag-demo" id="tag_demo">DEMO</span></div>
+        <div class="subtitulo">MARK VIII · ASSISTENTE PESSOAL LOCAL</div>
+      </div>
+    </div>
+
+    <div class="topo-centro">
+      <span class="ponto-vivo" aria-hidden="true"></span>
+      <span>SISTEMA LOCAL · CANAL PRIVADO</span>
+    </div>
+
+    <div class="topo-direita">
+      <div class="versao">v<span id="versao">1.1.0</span></div>
+      <div class="status" id="status">STANDBY</div>
+    </div>
   </header>
-  <main>
-    <aside class="panel">
-      <div class="label">TELEMETRIA // AMBIENTE</div>
-      <div class="clima-card">
-        <svg viewBox="0 0 40 40"><path d="M10 27h18a7 7 0 0 0 1-14 10 10 0 0 0-19 3 6 6 0 0 0 0 11z"/></svg>
-        <div>
-          <b id="temperatura">-- °C</b>
-          <span id="condicao">Carregando...</span>
-          <small id="vento">Vento -- km/h</small>
-          <small id="umidade">Umidade --%</small>
+
+  <main class="colunas">
+    <aside class="coluna coluna-esquerda">
+      <section class="card bloco-tempo">
+        <div class="card-topo"><span class="rotulo">TEMPO LOCAL</span><span class="indice">01</span></div>
+        <div class="hora-grande" id="hora">--:--:--</div>
+        <div class="data-linha" id="data">--/--/----</div>
+      </section>
+
+      <section class="card bloco-clima">
+        <div class="card-topo"><span class="rotulo">AMBIENTE</span><span class="indice">02</span></div>
+        <div class="clima">
+          <svg viewBox="0 0 40 40" aria-hidden="true">
+            <path d="M11 26h17a6.5 6.5 0 0 0 .8-13 9.5 9.5 0 0 0-18 2.6A5.6 5.6 0 0 0 11 26z"/>
+          </svg>
+          <div class="clima-texto">
+            <b id="temperatura">-- °C</b>
+            <span id="condicao">Carregando</span>
+          </div>
+          <div class="clima-extra">
+            <small id="vento">-- km/h</small>
+            <small id="umidade">-- %</small>
+          </div>
+        </div>
+      </section>
+
+      <section class="card bloco-metricas">
+        <div class="card-topo"><span class="rotulo">TELEMETRIA</span><span class="indice">03</span></div>
+        <div class="metricas">
+          <div class="metric">
+            <div class="metric-topo"><span>CPU</span><b id="cpu_val">0%</b></div>
+            <div class="bar"><i id="cpu_bar"></i></div>
+          </div>
+          <div class="metric">
+            <div class="metric-topo"><span>MEMÓRIA RAM</span><b id="ram_val">0%</b></div>
+            <div class="bar"><i id="ram_bar"></i></div>
+          </div>
+          <div class="metric">
+            <div class="metric-topo"><span>DISCO</span><b id="disco_val">0%</b></div>
+            <div class="bar"><i id="disco_bar"></i></div>
+          </div>
+          <div class="metric">
+            <div class="metric-topo"><span>BATERIA</span><b id="bateria_val">--</b></div>
+            <div class="bar"><i id="bateria_bar"></i></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card bloco-saude">
+        <div class="card-topo"><span class="rotulo">DIAGNÓSTICO</span><span class="indice">04</span></div>
+        <div class="sys" id="sys_estado">NÚCLEO: ONLINE<br>CANAL: LOCAL</div>
+        <div class="chip-saude" id="saude_sistema">SISTEMAS: verificando</div>
+      </section>
+    </aside>
+
+    <section class="nucleo">
+      <div class="nucleo-topo">
+        <span class="rotulo">NÚCLEO // ARC REACTOR</span>
+        <span class="indice">MARK VIII</span>
+      </div>
+      <div class="reator-area" id="reator_area">
+        <canvas id="reator"></canvas>
+      </div>
+      <div class="nucleo-base">
+        <div class="estado-grande" id="estado_texto">STANDBY</div>
+        <div class="chips">
+          <span data-estado="STANDBY">EM ESPERA</span>
+          <span data-estado="OUVINDO">OUVINDO</span>
+          <span data-estado="PROCESSANDO">PROCESSANDO</span>
+          <span data-estado="FALANDO">RESPONDENDO</span>
         </div>
       </div>
-      <div class="metric">CPU <b id="cpu_val">0%</b><div class="bar"><i id="cpu_bar"></i></div></div>
-      <div class="metric">MEMORIA RAM <b id="ram_val">0%</b><div class="bar"><i id="ram_bar"></i></div></div>
-      <div class="metric">DISCO <b id="disco_val">0%</b><div class="bar"><i id="disco_bar"></i></div></div>
-      <div class="metric">BATERIA <b id="bateria_val">--</b><div class="bar"><i id="bateria_bar"></i></div></div>
-      <div class="sys" id="sys_estado">NUCLEO: ONLINE<br>CANAL: LOCAL<br>MARK VII / HUD<br>TOKEN: ATIVO</div>
-      <div class="sys" id="saude_sistema">SISTEMAS: verificando...</div>
-    </aside>
-    <section class="core">
-      <canvas id="reator"></canvas>
-      <div class="core-label">ARC REACTOR // MARK VII</div>
-      <div class="chips">STANDBY &nbsp;·&nbsp; LISTENING &nbsp;·&nbsp; PROCESSANDO</div>
     </section>
-    <aside class="panel">
-      <div class="label">PROTOCOLOS // LOG</div>
-      <div class="state" id="estado_texto">STANDBY</div>
-      <div class="protocolos">
-        <button type="button" class="tatico" data-cmd="faça o resumo do dia">[ RESUMO DO DIA ]</button>
-        <button type="button" class="tatico" data-cmd="leia meus e-mails">[ LER E-MAILS ]</button>
-        <button type="button" class="tatico" data-cmd="busque as notícias">[ NOTÍCIAS ]</button>
-        <button type="button" class="tatico" data-cmd="status do sistema">[ STATUS DO SISTEMA ]</button>
-      </div>
-      <div class="mini-terminal" id="log"><b>&gt;</b> Sistemas nominais.</div>
-      <div class="sys">PROTOCOLO: JARVIS-PT<br>GEMINI LIVE / STREAM<br>FONTE: ANTONIO NEURAL<br>PITCH: -2Hz / RATE: +18%</div>
+
+    <aside class="coluna coluna-direita">
+      <section class="card bloco-protocolos">
+        <div class="card-topo"><span class="rotulo">PROTOCOLOS</span><span class="indice">05</span></div>
+        <div class="protocolos">
+          <button type="button" class="tatico" data-cmd="faça o resumo do dia">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 12h14M5 18h9"/></svg>
+            <span>RESUMO DO DIA</span><small>briefing</small>
+          </button>
+          <button type="button" class="tatico" data-cmd="leia meus e-mails">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg>
+            <span>LER E-MAILS</span><small>caixa de entrada</small>
+          </button>
+          <button type="button" class="tatico" data-cmd="busque as notícias">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14 0 18M12 3c-3 3.5-3 14 0 18"/></svg>
+            <span>NOTÍCIAS</span><small>manchetes</small>
+          </button>
+          <button type="button" class="tatico" data-cmd="status do sistema">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg>
+            <span>STATUS</span><small>diagnóstico</small>
+          </button>
+        </div>
+      </section>
+
+      <section class="card bloco-log">
+        <div class="card-topo"><span class="rotulo">REGISTRO // AO VIVO</span><span class="indice">06</span></div>
+        <div class="mini-terminal" id="log"><b>&gt;</b> Sistemas nominais.</div>
+      </section>
+
+      <section class="card bloco-meta">
+        <div class="card-topo"><span class="rotulo">CONFIGURAÇÃO</span><span class="indice">07</span></div>
+        <dl class="meta">
+          <div><dt>NÚCLEO</dt><dd>Gemini · Groq</dd></div>
+          <div><dt>VOZ</dt><dd>Antonio Neural</dd></div>
+          <div><dt>SAÍDA</dt><dd>Streaming</dd></div>
+          <div><dt>MODO</dt><dd id="modo_meta">Local</dd></div>
+        </dl>
+      </section>
     </aside>
   </main>
-  <footer>
-    <div class="rodape-hora"><b id="hora">--:--:--</b><small id="data">--/--/----</small></div>
-    <div class="legend">
-      <div class="linha"><span>ULTIMA FALA</span><p id="legenda_usuario">—</p></div>
-      <div class="linha jarvis"><span>J.A.R.V.I.S.</span><p id="legenda_jarvis"><b>Pronto, senhor.</b></p></div>
+
+  <footer class="dock">
+    <div class="transcricao">
+      <div class="linha usuario">
+        <span class="rotulo">VOCÊ</span>
+        <p id="legenda_usuario">—</p>
+      </div>
+      <div class="linha jarvis">
+        <span class="rotulo">J.A.R.V.I.S.</span>
+        <p id="legenda_jarvis"><b>Pronto, senhor.</b></p>
+      </div>
     </div>
+
     <form id="form">
-      <button type="button" id="mic">MIC</button>
-      <button type="button" id="continuo" title="Escuta contínua">CONTÍNUO</button>
-      <button type="button" id="txt" title="Expandir ou recolher o texto completo">TEXTO</button>
-      <input id="campo" autocomplete="off" placeholder="Digite um comando ou 'texto completo'...">
-      <button type="submit">ENVIAR</button>
+      <div class="campo-linha">
+        <span class="prompt" aria-hidden="true">&gt;</span>
+        <input id="campo" autocomplete="off" placeholder="Digite um comando...">
+        <button type="submit" class="enviar">ENVIAR</button>
+      </div>
+      <div class="controles">
+        <button type="button" id="mic" title="Liga a captura do microfone">MIC</button>
+        <button type="button" id="continuo" title="Escuta contínua, sem wake word">CONTÍNUO</button>
+        <button type="button" id="txt" title="Expandir ou recolher o texto completo">TEXTO</button>
+        <span class="dica">ENTER ENVIA · ESCUTA LOCAL</span>
+      </div>
     </form>
   </footer>
 </div>

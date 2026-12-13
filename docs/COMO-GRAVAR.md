@@ -7,7 +7,9 @@ Dois arquivos são necessários para o README ficar completo:
 | `hud.png` | Captura de tela da HUD aberta, nítida | `docs/hud.png` |
 | `demo.gif` | Animação curta de uma conversa | `docs/demo.gif` |
 
-Enquanto eles não existirem, o GitHub mostra imagem quebrada no README.
+Enquanto o seu GIF não substituir o arquivo, o `docs/demo.gif` atual é um
+rascunho gerado automaticamente a partir do modo demonstração. Ele serve para
+o README não ficar com imagem quebrada; a sua gravação tende a ficar melhor.
 
 ## Antes de gravar
 

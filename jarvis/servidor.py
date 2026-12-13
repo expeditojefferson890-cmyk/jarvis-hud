@@ -128,9 +128,11 @@ def telemetria():
     bateria = psutil.sensors_battery()
     with trava_estado:
         status = estado["status"]
+    demo = demo_mod.ativo
+    if demo and status == "OUVINDO":
+        status = "STANDBY"
     agora = datetime.now()
     resumo_saude = saude_mod.resumo()
-    demo = demo_mod.ativo
     return jsonify(
         status=status,
         versao=resumo_saude["versao"],
@@ -168,7 +170,7 @@ def clima():
     if demo_mod.ativo:
         return jsonify(
             temperatura="28",
-            condicao="Demonstração: céu limpo",
+            condicao="Céu limpo",
             vento="12",
             umidade="48",
             demo=True,

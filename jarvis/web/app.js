@@ -12,13 +12,17 @@ const audio=new Audio(); audio.preload='auto';
 let actx=null, analyser=null, dados=null, W=0,H=0,cx=0,cy=0,R=0,energia=0,freqData=null;
 
 function redimensionar(){
-  const r=canvas.getBoundingClientRect(), dpr=window.devicePixelRatio||1;
+  const r=canvas.getBoundingClientRect(), dpr=Math.min(2,window.devicePixelRatio||1);
   canvas.width=Math.max(1,Math.floor(r.width*dpr));
   canvas.height=Math.max(1,Math.floor(r.height*dpr));
   g.setTransform(dpr,0,0,dpr,0,0);
-  W=r.width;H=r.height;cx=W/2;cy=H/2;R=Math.min(W,H)*0.33;
+  W=r.width;H=r.height;cx=W/2;cy=H/2;R=Math.max(60,Math.min(W,H)*0.42);
 }
 window.addEventListener('resize',redimensionar); redimensionar();
+setTimeout(redimensionar,80);
+if(window.ResizeObserver){
+  new ResizeObserver(redimensionar).observe(document.getElementById('reator_area')||canvas);
+}
 
 function garantirAudio(){
   if(!actx){
@@ -54,72 +58,10 @@ for(let i=0;i<380;i++){
 }
 function cor(c,a){return 'rgba('+c[0]+','+c[1]+','+c[2]+','+a+')';}
 
-// --- Novo: equalizador de ondas douradas ---
-function desenharEqualizadorOuro(energia){
-  const graus = 8;
-  const anguloBase = Math.PI / 18;
-  for(let i=0; i<graus; i++){
-    const ang = i * anguloBase;
-    const brilho = Math.min(1, (energia + 0.1) * 0.6);
-    const largura = 3 + brilho * 5;
-    const altura = 8 + brilho * 12;
-    const x = cx + Math.cos(ang) * (R * 0.7);
-    const y = cy + Math.sin(ang) * (R * 0.7);
-    g.strokeStyle = `rgba(255,215,0,${0.4 + brilho * 0.6})`;
-    g.lineWidth = 2;
-    g.beginPath();
-    g.moveTo(x - largura/2, y - altura/2);
-    g.lineTo(x + largura/2, y - altura/2);
-    g.stroke();
-  }
-}
-
-function desenharArcosSegmentados(t){
-  const status = document.body.dataset.status || 'STANDBY';
-  const cores = {STANDBY:[0,240,255], OUVINDO:[0,255,136], PROCESSANDO:[255,183,0], TRANSCREVENDO:[185,140,255], FALANDO:[235,255,255]};
-  const c = cores[status] || cores.STANDBY;
-  const gold = [255, 215, 0];
-  
-  // Arco externo ciano neon
-  g.strokeStyle = `rgba(${c[0]},${c[1]},${c[2]},0.7)`;
-  g.lineWidth = 3;
-  g.beginPath();
-  g.arc(cx, cy, R * 0.92, 0, Math.PI * 2);
-  g.stroke();
-  
-  // Arcos segmentados internos dourados
-  const segmentos = 8;
-  for (let s = 0; s < segmentos; s++) {
-    const angInicial = (s / segmentos) * Math.PI * 2 - t * 0.15;
-    const angFinal = ((s + 1) / segmentos) * Math.PI * 2 - t * 0.15;
-    const progresso = Math.sin(t * 2 + s) * 0.3 + 0.7; // pulsação
-    
-    g.strokeStyle = `rgba(${gold[0]},${gold[1]},${gold[2]}, ${0.4 + progresso * 0.4})`;
-    g.lineWidth = 2 + progresso * 1.5;
-    g.beginPath();
-    g.arc(cx, cy, R * (0.5 + s * 0.08), angInicial, angFinal);
-    g.stroke();
-    
-    // Detalhes menores no arco dourado
-    for (let d = 0; d < 4; d++) {
-      const desloc = (d + 1) * (Math.PI / 8);
-      const x1 = cx + Math.cos(angInicial + desloc) * R * 0.5;
-      const y1 = cy + Math.sin(angInicial + desloc) * R * 0.5;
-      const x2 = cx + Math.cos(angFinal - desloc) * R * 0.5;
-      const y2 = cy + Math.sin(angFinal - desloc) * R * 0.5;
-      g.strokeStyle = `rgba(${gold[0]},${gold[1]},${gold[2]}, 0.3)`;
-      g.lineWidth = 1;
-      g.beginPath();
-      g.moveTo(x1, y1);
-      g.lineTo(x2, y2);
-      g.stroke();
-    }
-  }
-}
-
 function desenhar(ts){
   const t=ts/1000;
-  const c=CORES[document.body.dataset.status]||CORES.STANDBY;
+  const c=CORES.STANDBY;
+  const cs=CORES[document.body.dataset.status]||c;
   g.clearRect(0,0,W,H);
   let vals=null;
   if(analyser && !audio.paused && !audio.ended){ analyser.getByteFrequencyData(dados); vals=dados; }
@@ -128,102 +70,88 @@ function desenhar(ts){
   const alvo=vals?medio:(0.16+0.05*Math.sin(t*1.4));
   energia+=(alvo-energia)*0.14;
 
-  // Eixo cruzado
-  g.strokeStyle=cor(c,0.06);g.lineWidth=1;
-  g.beginPath();g.moveTo(cx-R*1.7,cy);g.lineTo(cx+R*1.7,cy);
-  g.moveTo(cx,cy-R*1.7);g.lineTo(cx,cy+R*1.7);g.stroke();
+  // Halo externo muito sutil
+  const halo=g.createRadialGradient(cx,cy,R*0.2,cx,cy,R*1.5);
+  halo.addColorStop(0,cor(c,0.055));
+  halo.addColorStop(0.55,cor(c,0.018));
+  halo.addColorStop(1,cor(c,0));
+  g.fillStyle=halo;g.beginPath();g.arc(cx,cy,R*1.5,0,Math.PI*2);g.fill();
 
-  const N=96;
-  for(let k=0;k<N;k++){
-    const ang=(k/N)*Math.PI*2-t*0.09;
-    const v=vals?vals[Math.floor(k*vals.length/N)]/255:(0.12+0.07*Math.sin(t*2.1+k*0.33));
-    const r0=R*0.98, len=7+v*R*(0.45+energia*0.4);
-    g.strokeStyle=cor(c,0.18+v*0.8);g.lineWidth=2;
+  // Anel de traços externo
+  const marcas=120;
+  for(let k=0;k<marcas;k++){
+    const ang=(k/marcas)*Math.PI*2-t*0.05;
+    const maior=k%10===0;
+    const v=vals?vals[Math.floor(k*vals.length/marcas)]/255:0;
+    const r0=R*1.06, r1=r0+(maior?10:5)+v*6;
+    g.strokeStyle=cor(c,maior?0.42:0.14+v*0.4);
+    g.lineWidth=maior?1.6:1;
     g.beginPath();
     g.moveTo(cx+Math.cos(ang)*r0,cy+Math.sin(ang)*r0);
-    g.lineTo(cx+Math.cos(ang)*(r0+len),cy+Math.sin(ang)*(r0+len));
+    g.lineTo(cx+Math.cos(ang)*r1,cy+Math.sin(ang)*r1);
     g.stroke();
   }
 
-  for(let i=0;i<4;i++){
-    const rr=R*(0.58+i*0.12), dir=i%2?-1:1, ini=t*(0.28+i*0.13)*dir;
-    g.strokeStyle=cor(c,0.55-i*0.09);g.lineWidth=1.6;
-    g.beginPath();g.arc(cx,cy,rr,ini,ini+Math.PI*(0.75+i*0.16));g.stroke();
-    for(let k=0;k<24;k++){
-      const a=k*Math.PI/12, l=k%6===0?9:4;
-      g.strokeStyle=cor(c,k%6===0?0.5:0.18);g.lineWidth=1;
-      g.beginPath();
-      g.moveTo(cx+Math.cos(a)*rr,cy+Math.sin(a)*rr);
-      g.lineTo(cx+Math.cos(a)*(rr+l),cy+Math.sin(a)*(rr+l));
-      g.stroke();
-    }
-  }
-
-  // Arcos grossos segmentados: ciano e dourado com brilho
-  g.save();
-  g.shadowBlur=20;
-  for(let i=0;i<2;i++){
-    g.shadowColor=i?'#ff9d00':'#00f0ff';
-    g.strokeStyle=i?'rgba(255,157,0,0.92)':'rgba(0,240,255,0.95)';
-    g.lineWidth=6;
-    g.setLineDash([R*0.17,R*0.07]);
-    const ini=t*(i?-0.34:0.30);
-    g.beginPath();g.arc(cx,cy,R*(0.74+i*0.15),ini,ini+Math.PI*1.3);g.stroke();
-  }
-  g.restore();
-  g.setLineDash([]);
-
-  // Quatro equalizadores dourados nos pontos cardeais
-  const cardeais=[[0,-1],[1,0],[0,1],[-1,0]];
-  g.save();g.shadowBlur=20;g.shadowColor='#ff9d00';g.fillStyle='rgba(255,157,0,0.92)';
-  for(let j=0;j<4;j++){
-    const ux=cardeais[j][0], uy=cardeais[j][1];
-    const bx=cx+ux*R*1.16, by=cy+uy*R*1.16;
-    for(let k=-3;k<=3;k++){
-      const indice=Math.abs(k*5+20)%Math.max(1,vals?vals.length:1);
-      const amp=vals?vals[indice]/255:(0.32+0.24*Math.sin(t*3+k*0.55));
-      const alt=4+amp*24;
-      if(ux===0) g.fillRect(bx+k*5-1.5,by-alt/2,3,alt);
-      else g.fillRect(bx-alt/2,by+k*5-1.5,alt,3);
-    }
-  }
-  g.restore();
-
-  // Grade radial sutil dentro do reator
-  g.strokeStyle=cor(c,0.05);g.lineWidth=1;
-  for(let i=0;i<12;i++){
-    const ang=i*Math.PI/6+t*0.03;
+  // Três arcos finos, cada um girando em ritmo próprio
+  const arcos=[
+    {r:0.92,ini:0.00,arco:1.15,vel:0.22,lw:2.2,a:0.55},
+    {r:0.82,ini:2.30,arco:0.70,vel:-0.34,lw:1.4,a:0.32},
+    {r:0.72,ini:4.10,arco:1.45,vel:0.12,lw:1.0,a:0.22},
+  ];
+  for(const a of arcos){
+    g.strokeStyle=cor(c,a.a);g.lineWidth=a.lw;
     g.beginPath();
-    g.moveTo(cx+Math.cos(ang)*R*0.24,cy+Math.sin(ang)*R*0.24);
-    g.lineTo(cx+Math.cos(ang)*R*0.86,cy+Math.sin(ang)*R*0.86);
+    g.arc(cx,cy,R*a.r,a.ini+t*a.vel,a.ini+t*a.vel+a.arco);
     g.stroke();
   }
 
-  const a=t*0.28, ca=Math.cos(a), sa=Math.sin(a);
+  // Anel dourado discreto
+  g.save();g.strokeStyle='rgba(255,196,107,.30)';g.lineWidth=1;
+  g.setLineDash([R*0.010,R*0.035]);
+  g.beginPath();g.arc(cx,cy,R*0.64,-t*0.18,-t*0.18+Math.PI*2);g.stroke();
+  g.restore();g.setLineDash([]);
+
+  // Esfera de partículas
+  const a=t*0.10, ca=Math.cos(a), sa=Math.sin(a);
   for(const p of PONTOS){
-    const x=p[0]*ca-p[2]*sa, z=p[0]*sa+p[2]*ca;
-    const y=p[1]*Math.cos(0.35)-z*Math.sin(0.35), z2=p[1]*Math.sin(0.35)+z*Math.cos(0.35);
-    const esc=2.6/(2.6+z2), sx=cx+x*R*0.46*esc, sy=cy+y*R*0.46*esc;
-    const brilho=Math.max(0.12,(z2+1)/2);
-    g.fillStyle=cor(c,0.12+brilho*0.55);
-    g.fillRect(sx,sy,1.5+brilho,1.5+brilho);
+    const x=p[0]*ca-p[2]*sa;
+    const z=p[0]*sa+p[2]*ca;
+    const y=p[1]*Math.cos(0.32)-z*Math.sin(0.32);
+    const z2=p[1]*Math.sin(0.32)+z*Math.cos(0.32);
+    const esc=2.4/(2.4+z2);
+    const sx=cx+x*R*0.54*esc, sy=cy+y*R*0.54*esc;
+    const brilho=Math.max(0.08,(z2+1)/2);
+    g.fillStyle=cor(c,0.08+brilho*0.45);
+    const lado=0.9+brilho*0.9;
+    g.fillRect(sx,sy,lado,lado);
   }
 
-  const raio=R*0.30*(1+energia*0.25);
-  g.save();g.shadowBlur=28;g.shadowColor=cor(c,0.9);
-  const grad=g.createRadialGradient(cx,cy,1,cx,cy,raio);
-  grad.addColorStop(0,'rgba(255,255,255,.95)');
-  grad.addColorStop(0.18,cor(c,0.85));
-  grad.addColorStop(0.55,cor(c,0.35));
+  // Núcleo
+  const raio=R*0.155*(1+energia*0.30);
+  g.save();
+  g.shadowBlur=34;g.shadowColor=cor(c,0.85);
+  const grad=g.createRadialGradient(cx,cy,1,cx,cy,raio*2.4);
+  grad.addColorStop(0,'rgba(255,255,255,.98)');
+  grad.addColorStop(0.14,cor(c,0.95));
+  grad.addColorStop(0.42,cor(c,0.30));
   grad.addColorStop(1,cor(c,0));
-  g.fillStyle=grad;g.beginPath();g.arc(cx,cy,raio,0,Math.PI*2);g.fill();
+  g.fillStyle=grad;g.beginPath();g.arc(cx,cy,raio*2.4,0,Math.PI*2);g.fill();
   g.restore();
-  g.save();g.translate(cx,cy);g.rotate(-t*0.6);
-  g.strokeStyle=cor(c,0.5);g.lineWidth=1.5;g.setLineDash([R*0.08,R*0.05]);
-  g.beginPath();g.arc(0,0,R*0.22,0,Math.PI*2);g.stroke();g.restore();g.setLineDash([]);
+
+  // Anel do núcleo
+  g.strokeStyle=cor(c,0.55);g.lineWidth=1.4;
+  g.beginPath();g.arc(cx,cy,raio*1.7,0,Math.PI*2);g.stroke();
+
+  // Arco curto com a cor do estado atual
+  g.save();
+  g.strokeStyle=cor(cs,0.85);g.lineWidth=2.4;
+  g.shadowBlur=14;g.shadowColor=cor(cs,0.9);
+  g.beginPath();g.arc(cx,cy,raio*2.15,-t*0.9,-t*0.9+Math.PI*0.55);g.stroke();
+  g.restore();
 
   requestAnimationFrame(desenhar);
 }
+
 requestAnimationFrame(desenhar);
 
 function postStatus(s){
@@ -252,16 +180,21 @@ async function telemetria(){
     document.getElementById('bateria_bar').style.width=(d.bateria||0)+'%';
     const sys=document.getElementById('sys_estado');
     if(sys){
-      if(d.demo) sys.innerHTML='MODO: DEMONSTRACAO<br>SEM CREDENCIAIS<br>SEM MICROFONE';
+      if(d.demo) sys.innerHTML='MODO: DEMONSTRAÇÃO<br>SEM CREDENCIAIS<br>SEM MICROFONE';
       else if(!d.mic_ativo) sys.textContent='OUVIDO: INDISPONIVEL';
       else if(d.mic_sem_sinal_seg>20) sys.textContent='MICROFONE SEM SINAL — VERIFIQUE O MUDO';
       else sys.textContent='MIC ATIVO · NIVEL '+Math.round(d.mic_nivel||0);
     }
+    document.body.classList.toggle('demo', !!d.demo);
+    const versao=document.getElementById('versao');
+    if(versao && d.saude && d.saude.versao) versao.textContent=d.saude.versao;
+    const modo=document.getElementById('modo_meta');
+    if(modo) modo.textContent=d.demo?'Demonstração':'Local';
     const saude=document.getElementById('saude_sistema');
     if(saude){
       saude.classList.toggle('demo', !!d.demo);
       if(d.demo){
-        saude.textContent='SISTEMAS SIMULADOS · DADOS FICTICIOS';
+        saude.textContent='MODO DEMO · DADOS FICTÍCIOS';
         saude.classList.remove('alerta');
       }else if(d.saude && d.saude.ok){
         saude.textContent='SISTEMAS: OK · v'+d.saude.versao;
@@ -437,14 +370,18 @@ function aplicarModoContinuo(valor){
   postStatus('OUVINDO');
   fetch('/api/escuta',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ativo:true, continuo:escutaContinua})}).catch(()=>{});
 }
-mic.addEventListener('click',()=>{
-  garantirAudio(); beep(1180,0.05);
+function alternarEscuta(){
+  garantirAudio();
+  if(document.body.classList.contains('demo')){
+    beep(520,0.05);
+    logar('Microfone indisponível no modo demonstração.');
+    return;
+  }
+  beep(1180,0.05);
   aplicarModoContinuo(!escutaContinua);
-});
-contBtn.addEventListener('click',()=>{
-  garantirAudio(); beep(1180,0.05);
-  aplicarModoContinuo(!escutaContinua);
-});
+}
+mic.addEventListener('click',alternarEscuta);
+contBtn.addEventListener('click',alternarEscuta);
 aplicarModoContinuo(false);
 const botaoTexto=document.getElementById('txt');
 function alternarTexto(){

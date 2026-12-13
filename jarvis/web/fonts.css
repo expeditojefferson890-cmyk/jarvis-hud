@@ -1,0 +1,9 @@
+/* Fontes locais (SIL OFL): Orbitron, Rajdhani e Share Tech Mono. */
+@font-face{font-family:'Orbitron';font-style:normal;font-weight:500;font-display:swap;src:url('/static/fonts/Orbitron-500-normal.woff2') format('woff2')}
+@font-face{font-family:'Orbitron';font-style:normal;font-weight:600;font-display:swap;src:url('/static/fonts/Orbitron-500-normal.woff2') format('woff2')}
+@font-face{font-family:'Orbitron';font-style:normal;font-weight:700;font-display:swap;src:url('/static/fonts/Orbitron-500-normal.woff2') format('woff2')}
+@font-face{font-family:'Rajdhani';font-style:normal;font-weight:400;font-display:swap;src:url('/static/fonts/Rajdhani-400-normal.woff2') format('woff2')}
+@font-face{font-family:'Rajdhani';font-style:normal;font-weight:500;font-display:swap;src:url('/static/fonts/Rajdhani-500-normal.woff2') format('woff2')}
+@font-face{font-family:'Rajdhani';font-style:normal;font-weight:600;font-display:swap;src:url('/static/fonts/Rajdhani-600-normal.woff2') format('woff2')}
+@font-face{font-family:'Rajdhani';font-style:normal;font-weight:700;font-display:swap;src:url('/static/fonts/Rajdhani-700-normal.woff2') format('woff2')}
+@font-face{font-family:'Share Tech Mono';font-style:normal;font-weight:400;font-display:swap;src:url('/static/fonts/ShareTechMono-400-normal.woff2') format('woff2')}

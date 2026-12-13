@@ -140,6 +140,16 @@ class RotasDemo(unittest.TestCase):
         self.assertEqual(dados["mic_nivel"], 0.0)
         self.assertIn("demo", dados["saude"])
 
+    def test_telemetria_nao_mostra_ouvindo_sem_microfone(self):
+        with s.trava_estado:
+            s.estado["status"] = "OUVINDO"
+        try:
+            dados = self.cliente.get("/api/telemetria").get_json()
+        finally:
+            with s.trava_estado:
+                s.estado["status"] = "STANDBY"
+        self.assertEqual(dados["status"], "STANDBY")
+
     def test_saude_publica_esta_ok(self):
         dados = self.cliente.get("/api/saude").get_json()
         self.assertTrue(dados["ok"])
@@ -150,6 +160,7 @@ class RotasDemo(unittest.TestCase):
             dados = self.cliente.get("/api/clima").get_json()
         urlopen.assert_not_called()
         self.assertEqual(dados["temperatura"], "28")
+        self.assertEqual(dados["condicao"], "Céu limpo")
         self.assertTrue(dados["demo"])
 
     def test_escuta_nao_liga_microfone(self):

@@ -13,6 +13,7 @@ O formato segue, de forma simplificada, o Keep a Changelog.
 - Licença MIT, substituindo a licença proprietária.
 - `env.exemplo` com os nomes das variáveis, sem valores.
 - `docs/COMO-GRAVAR.md` com roteiro de captura de tela e GIF.
+- `docs/hud.png` com a captura da HUD em modo demonstração.
 - README reescrito para portfólio: badges, diagrama em Mermaid, tabela de
   decisões de engenharia, modo demo e limitações honestas.
 - `backup.py`: gera um `.zip` com código, documentação e testes, deixando de fora
@@ -25,6 +26,10 @@ O formato segue, de forma simplificada, o Keep a Changelog.
 
 ### Alterado
 
+- HUD redesenhada (MARK VIII): paleta ciano com acento dourado, tipografia
+  embarcada (Orbitron, Rajdhani e Share Tech Mono), três colunas, cartões com
+  cantos técnicos, relógio legível e reator mais limpo. Fontes agora são locais,
+  sem depender do Google Fonts em tempo de execução.
 - `litellm` removido (24 vulnerabilidades conhecidas e uso apenas como reserva).
   A reserva do OpenRouter passa a usar `urllib` direto, como o restante do
   projeto; `assistente_email.py` também deixou de depender dele.
@@ -35,7 +40,7 @@ O formato segue, de forma simplificada, o Keep a Changelog.
 
 ### Testes
 
-- Suite passou de 187 para **260 testes**, com cobertura de **82%** do pacote
+- Suite passou de 187 para **261 testes**, com cobertura de **82%** do pacote
   `jarvis/`. Novos testes para `backup`, `config`, `estado`, cache de memória,
   ferramentas, reserva do OpenRouter e modo demonstração.
 
