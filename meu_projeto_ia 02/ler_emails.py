@@ -3,7 +3,15 @@
 Uso: python ler_emails.py
 """
 
+import sys
+
 from gerenciador_emails import listar_emails
+
+# O console do Windows usa cp1252 e engasga com emoji em assunto de e-mail.
+try:
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+except AttributeError:
+    pass
 
 
 def main():

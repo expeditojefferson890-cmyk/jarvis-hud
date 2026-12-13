@@ -101,14 +101,20 @@ def ler_emails():
     except Exception as erro:
         return f"Falha ao ler e-mails, senhor: {erro}"
 
-    linhas = [
-        l.strip() for l in (resultado.stdout or "").splitlines()
-        if l.strip().startswith("De:")
-    ][:3]
-    if not linhas:
+    linhas = [l.strip() for l in (resultado.stdout or "").splitlines() if l.strip()]
+    itens = []
+    for indice, linha in enumerate(linhas):
+        if not linha.startswith("De:"):
+            continue
+        assunto = ""
+        if indice + 1 < len(linhas) and linhas[indice + 1].startswith("Assunto:"):
+            assunto = linhas[indice + 1]
+        itens.append(f"{linha} ({assunto})" if assunto else linha)
+    itens = itens[:3]
+    if not itens:
         detalhe = (resultado.stderr or "").strip()[:120]
         return "Não consegui ler seus e-mails, senhor." + (f" {detalhe}" if detalhe else "")
-    return "Últimos e-mails, senhor: " + " | ".join(linhas)
+    return "Últimos e-mails, senhor: " + " | ".join(itens)
 
 
 def eh_acao(texto):
