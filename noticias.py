@@ -8,7 +8,6 @@ Imprime os 5 destaques mais relevantes de Brasil/Mundo, Tecnologia/IA e Ceara.
 
 import gzip
 import html
-import re
 import sys
 import unicodedata
 import urllib.request
@@ -73,19 +72,8 @@ def limpar(texto):
     return " ".join(html.unescape(texto or "").split()).strip()
 
 
-def buscar(url):
-    """Baixa um feed e devolve uma lista de noticias padronizadas."""
-    pedido = urllib.request.Request(
-        url,
-        headers={
-            "User-Agent": "Mozilla/5.0 (JARVIS RSS Reader)",
-            "Accept": "application/rss+xml, application/xml, text/xml, */*",
-        },
-    )
-    with urllib.request.urlopen(pedido, timeout=15) as resposta:
-        dados = resposta.read()
-        if resposta.headers.get("Content-Encoding") == "gzip":
-            dados = gzip.decompress(dados)
+def _parse_feed(dados):
+    """Interpreta RSS ou Atom ja baixado; separado para permitir teste offline."""
     raiz = ET.fromstring(dados)
 
     noticias = []
@@ -116,6 +104,22 @@ def buscar(url):
             "fonte": "RSS",
         })
     return noticias
+
+
+def buscar(url):
+    """Baixa um feed e devolve uma lista de noticias padronizadas."""
+    pedido = urllib.request.Request(
+        url,
+        headers={
+            "User-Agent": "Mozilla/5.0 (JARVIS RSS Reader)",
+            "Accept": "application/rss+xml, application/xml, text/xml, */*",
+        },
+    )
+    with urllib.request.urlopen(pedido, timeout=15) as resposta:
+        dados = resposta.read()
+        if resposta.headers.get("Content-Encoding") == "gzip":
+            dados = gzip.decompress(dados)
+    return _parse_feed(dados)
 
 
 def idade_horas(data):

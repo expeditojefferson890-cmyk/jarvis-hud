@@ -9,7 +9,9 @@ uma vez, no terminal, para abrir o navegador.
 """
 
 import base64
+import html
 import os
+import re
 import threading
 from email.header import decode_header
 from email.mime.text import MIMEText
@@ -62,6 +64,11 @@ def _servico():
         return _servico_cache
 
 
+def _executar(pedido, tentativas=3):
+    """Executa com retry/backoff do googleapiclient em falhas temporarias."""
+    return pedido.execute(num_retries=tentativas)
+
+
 def _texto_cabecalho(valor):
     """Decodifica cabecalhos com acentos e tolera cabecalho ausente."""
     if not valor:
@@ -94,10 +101,18 @@ def _charset(payload):
 
 
 def _corpo_texto(payload):
-    """Primeiro text/plain da mensagem, ignorando anexos e respeitando o charset."""
+    """Primeiro text/plain da mensagem; se so houver HTML, converte para texto."""
+    texto = _corpo_por_mime(payload, "text/plain")
+    if texto:
+        return texto
+    html_bruto = _corpo_por_mime(payload, "text/html")
+    return _html_para_texto(html_bruto) if html_bruto else ""
+
+
+def _corpo_por_mime(payload, mime):
     if not payload:
         return ""
-    if payload.get("mimeType") == "text/plain":
+    if payload.get("mimeType") == mime and not payload.get("filename"):
         dados = payload.get("body", {}).get("data")
         if dados:
             try:
@@ -106,10 +121,19 @@ def _corpo_texto(payload):
             except Exception:
                 return ""
     for parte in payload.get("parts", []) or []:
-        texto = _corpo_texto(parte)
+        texto = _corpo_por_mime(parte, mime)
         if texto:
             return texto
     return ""
+
+
+def _html_para_texto(texto):
+    """Remove tags e script/style, preservando quebras de linha legiveis."""
+    sem_scripts = re.sub(r"(?is)<(script|style).*?</\1>", " ", texto)
+    com_quebras = re.sub(r"(?i)<br\s*/?>|</p>|</div>|</li>|</tr>", "\n", sem_scripts)
+    sem_tags = re.sub(r"(?s)<[^>]+>", " ", com_quebras)
+    limpo = html.unescape(sem_tags)
+    return "\n".join(" ".join(linha.split()) for linha in limpo.splitlines() if linha.strip())
 
 
 def _detalhes(mensagem):
@@ -131,6 +155,10 @@ def _traduzir_erro(erro):
         )
     if status == 401:
         return "Credencial do Gmail invalida ou expirada. Rode: python autorizar_gmail.py"
+    if status == 429:
+        return "Cota do Gmail temporariamente esgotada. Aguarde alguns instantes e tente de novo."
+    if isinstance(status, int) and status >= 500:
+        return "O Gmail esta instavel no momento. Tente de novo em alguns instantes."
     return f"Falha ao falar com o Gmail: {erro}"
 
 
@@ -141,19 +169,18 @@ def listar_emails(limite=10, filtro=None):
         consulta = {
             "userId": "me",
             "labelIds": ["INBOX"],
-            "maxResults": int(limite) if limite else 10,
+            "maxResults": min(max(int(limite or 10), 1), 50),
         }
         if filtro:
             consulta["q"] = str(filtro)
-        resposta = servico.users().messages().list(**consulta).execute()
+        resposta = _executar(servico.users().messages().list(**consulta))
         mensagens = resposta.get("messages", [])
         resultado = []
         for resumo in mensagens:
-            completa = (
+            completa = _executar(
                 servico.users()
                 .messages()
                 .get(userId="me", id=resumo["id"], format="full")
-                .execute()
             )
             info = _detalhes(completa)
             info["id"] = str(completa.get("id") or resumo["id"])
@@ -170,12 +197,11 @@ def listar_emails(limite=10, filtro=None):
 def ler_conteudo_email(id_email):
     """Retorna remetente, assunto e corpo completo de um e-mail, pelo ID do Gmail."""
     try:
-        completa = (
+        completa = _executar(
             _servico()
             .users()
             .messages()
             .get(userId="me", id=str(id_email), format="full")
-            .execute()
         )
     except HttpError as erro:
         raise RuntimeError(_traduzir_erro(erro)) from erro
@@ -187,9 +213,9 @@ def ler_conteudo_email(id_email):
 def marcar_como_lido(id_email):
     """Remove o rotulo UNREAD (marca como lido)."""
     try:
-        _servico().users().messages().modify(
+        _executar(_servico().users().messages().modify(
             userId="me", id=str(id_email), body={"removeLabelIds": ["UNREAD"]}
-        ).execute()
+        ))
     except HttpError as erro:
         raise RuntimeError(_traduzir_erro(erro)) from erro
     return f"E-mail {id_email} marcado como lido."
@@ -198,11 +224,11 @@ def marcar_como_lido(id_email):
 def excluir_email(id_email):
     """Move o e-mail para a lixeira do Gmail. Nunca apaga em definitivo."""
     try:
-        _servico().users().messages().modify(
+        _executar(_servico().users().messages().modify(
             userId="me",
             id=str(id_email),
             body={"addLabelIds": ["TRASH"], "removeLabelIds": ["INBOX", "UNREAD"]},
-        ).execute()
+        ))
     except HttpError as erro:
         raise RuntimeError(_traduzir_erro(erro)) from erro
     return f"E-mail {id_email} movido para a lixeira."
@@ -210,6 +236,8 @@ def excluir_email(id_email):
 
 def enviar_email(destinatario, assunto, corpo):
     """Envia um e-mail pela API do Gmail."""
+    if "@" not in str(destinatario or ""):
+        raise ValueError("Destinatario de e-mail invalido.")
     from config import carregar_env
 
     carregar_env()
@@ -220,9 +248,9 @@ def enviar_email(destinatario, assunto, corpo):
     msg["To"] = destinatario
     bruto = base64.urlsafe_b64encode(msg.as_bytes()).decode("utf-8")
     try:
-        _servico().users().messages().send(
+        _executar(_servico().users().messages().send(
             userId="me", body={"raw": bruto}
-        ).execute()
+        ))
     except HttpError as erro:
         raise RuntimeError(_traduzir_erro(erro)) from erro
     return f"E-mail enviado para {destinatario}."
