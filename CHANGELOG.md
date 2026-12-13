@@ -3,6 +3,34 @@
 Todas as mudancas relevantes do J.A.R.V.I.S. ficam registradas aqui.
 O formato segue, de forma simplificada, o Keep a Changelog.
 
+## [1.1.0] - 2026-12-12
+
+### Adicionado
+
+- `backup.py`: gera um `.zip` com código, documentação e testes, deixando de fora
+  `.env`, credenciais OAuth, banco, cache, logs, áudio e histórico (salvo com
+  `--com-historico`). Testado para não vazar segredos.
+- `tarefas.ps1`: atalho único para lint, pyflakes, testes, cobertura, `doctor` e
+  backup.
+- `.pre-commit-config.yaml` com hooks locais de ruff, pyflakes e testes.
+- CI agora roda `pip-audit` e cancela execuções antigas do mesmo branch.
+
+### Alterado
+
+- `litellm` removido (24 vulnerabilidades conhecidas e uso apenas como reserva).
+  A reserva do OpenRouter passa a usar `urllib` direto, como o restante do
+  projeto; `assistente_email.py` também deixou de depender dele.
+- `requests` atualizado para 2.33.0, corrigindo duas vulnerabilidades.
+- `waitress` fixado em 3.0.2.
+- Cobertura mínima do projeto elevada de 55% para 78% (real: 81%).
+- `MODELO_RESERVA` corrigido para `openrouter/free`.
+
+### Testes
+
+- Suite passou de 187 para **242 testes**, com cobertura de **81%** do pacote
+  `jarvis/`. Novos testes para `backup`, `config`, `estado`, cache de memória,
+  ferramentas e reserva do OpenRouter.
+
 ## [1.0.0] - 2026-12-12
 
 ### Adicionado

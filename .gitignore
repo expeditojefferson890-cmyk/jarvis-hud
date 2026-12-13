@@ -18,6 +18,9 @@ memoria.db
 logs/
 *.log
 
+# Backups locais (nao versionar)
+backups/
+
 # Sistema
 Thumbs.db
 desktop.ini

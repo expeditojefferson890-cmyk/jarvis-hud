@@ -424,7 +424,7 @@ def ferramentas_gemini():
 
 
 def ferramentas_openai():
-    """As mesmas ferramentas da HUD no formato aceito pelo litellm/Groq."""
+    """As mesmas ferramentas da HUD no formato aceito pela Groq."""
     def func(nome, descricao, parametros=None):
         return {
             "type": "function",

@@ -28,7 +28,7 @@ Os scripts desta pasta continuam operando em modo somente leitura.
   os **últimos 10 e-mails** (remetente e assunto). É o script "bruto", só listagem.
 - `assistente_email.py` — carrega os **últimos 20 e-mails** da mesma forma e abre
   um conversador no terminal: faço perguntas e ele responde em português usando
-  `litellm` com o modelo `openrouter/openrouter/free`. Digitar `sair` ou `exit`
+  a API da OpenRouter via `urllib`, sem dependência extra. Digitar `sair` ou `exit`
   encerra. As respostas devem continuar curtas e diretas.
 - `jarvis.py` — assistente de voz. Escuta a palavra-chave **"Jarvis"**, captura o
   comando seguinte e o envia para o CLI do OpenCode (`opencode run`). Fala as
@@ -51,7 +51,7 @@ impedindo a conexão. Foi corrigido para `imap.gmail.com`.
 
 ```bash
 # Instalar dependências (uma vez)
-pip install litellm google-auth-oauthlib google-api-python-client sounddevice scipy numpy SpeechRecognition edge-tts pygame
+pip install google-auth-oauthlib google-api-python-client sounddevice scipy numpy SpeechRecognition edge-tts pygame
 
 # Listar os últimos 10 e-mails
 python ler_emails.py

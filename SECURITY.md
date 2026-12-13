@@ -24,6 +24,10 @@ microfone e comandos locais. As ameacas relevantes sao:
   de e-mail ou noticia.
 - O Gmail usa OAuth2 com escopos minimos (`gmail.modify` e `gmail.send`).
 - Logs nao registram valores de credenciais.
+- `backup.py` exclui `.env`, credenciais, banco, cache, logs e audio por padrao;
+  um teste automatizado garante que os segredos nao entram no `.zip`.
+- `pip-audit` roda no CI e localmente; a suite atual nao tem vulnerabilidades
+  conhecidas nas dependencias fixadas.
 
 ## Riscos residuais
 
@@ -41,7 +45,10 @@ microfone e comandos locais. As ameacas relevantes sao:
 - Revisar pedidos de voz que envolvam apagar, mover, enviar ou editar.
 - Manter o Windows, o Python e as dependencias atualizados.
 - Rodar `python doctor.py` depois de mudar de maquina ou de microfone.
-- Fazer backup do projeto e das credenciais em local separado.
+- Rodar `python -m pip_audit -r requirements.txt --progress-spinner off` de vez
+  em quando e depois de instalar algo novo.
+- Fazer backup do projeto com `python backup.py` e guardar os segredos em cofre
+  ou pacote protegido por senha, separado do codigo.
 
 ## Reporte
 

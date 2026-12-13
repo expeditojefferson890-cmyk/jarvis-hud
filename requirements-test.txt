@@ -13,3 +13,5 @@ google-genai==3.7.0
 pyflakes==3.4.0
 coverage==7.18.0
 ruff==0.17.7
+pip-audit==2.10.1
+pre-commit==4.7.0

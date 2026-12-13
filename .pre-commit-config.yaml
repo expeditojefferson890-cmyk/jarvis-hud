@@ -1,0 +1,25 @@
+# Hooks locais: rodam antes de cada commit, sem baixar repositorios externos.
+# Instalar uma vez com: python -m pre_commit install
+repos:
+  - repo: local
+    hooks:
+      - id: ruff
+        name: ruff (lint e imports)
+        entry: python -m ruff check .
+        language: system
+        types: [python]
+        pass_filenames: false
+
+      - id: pyflakes
+        name: pyflakes (nomes e imports)
+        entry: python -m pyflakes jarvis tests hud_jarvis.py noticias.py doctor.py "meu_projeto_ia 02"
+        language: system
+        types: [python]
+        pass_filenames: false
+
+      - id: testes
+        name: testes automatizados
+        entry: python -m unittest discover -s tests
+        language: system
+        types: [python]
+        pass_filenames: false

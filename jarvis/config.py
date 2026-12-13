@@ -56,7 +56,7 @@ CAMINHO_AGENTS = os.path.join(PASTA_BASE, "AGENTS.md")
 CAMINHO_ENV = os.path.join(PASTA_BASE, "meu_projeto_ia 02", ".env")
 
 
-MODELO_RESERVA = "openrouter/openrouter/free"
+MODELO_RESERVA = "openrouter/free"
 
 
 SESSAO_HUD = "ses_hud_chat"  # sessão própria: não carrega o histórico gigante da conversa principal

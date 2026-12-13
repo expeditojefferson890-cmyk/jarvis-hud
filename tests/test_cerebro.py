@@ -73,39 +73,52 @@ class DictChamada(unittest.TestCase):
 
 
 class Reserva(unittest.TestCase):
+    def _resposta(self, conteudo):
+        class Resposta:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def read(self):
+                return json.dumps(
+                    {"choices": [{"message": {"content": conteudo}}]}
+                ).encode("utf-8")
+
+        return Resposta()
+
     def test_sem_chave_orienta_variavel(self):
         with patch.dict(os.environ, {}, clear=True):
             resposta = c.chamar_reserva("oi", "motivo")
         self.assertIn("OPENROUTER_API_KEY", resposta)
 
     def test_resposta_da_reserva(self):
-        falso = types.SimpleNamespace(
-            completion=lambda **kwargs: types.SimpleNamespace(
-                choices=[types.SimpleNamespace(message=types.SimpleNamespace(content="  pronto  "))]
-            )
-        )
-        with patch.dict(os.environ, {"OPENROUTER_API_KEY": "x"}), patch.dict(
-            sys.modules, {"litellm": falso}
-        ):
+        with patch.dict(os.environ, {"OPENROUTER_API_KEY": "x"}), patch(
+            "jarvis.cerebro.urllib.request.urlopen",
+            return_value=self._resposta("  pronto  "),
+        ) as urlopen:
             self.assertEqual(c.chamar_reserva("oi", "motivo"), "pronto")
+        pedido = urlopen.call_args[0][0]
+        self.assertEqual(pedido.get_header("Authorization"), "Bearer x")
+
+    def test_resposta_vazia_avisa(self):
+        with patch.dict(os.environ, {"OPENROUTER_API_KEY": "x"}), patch(
+            "jarvis.cerebro.urllib.request.urlopen",
+            return_value=self._resposta(""),
+        ):
+            self.assertIn("Sem resposta", c.chamar_reserva("oi", "motivo"))
 
     def test_cota_esgotada(self):
-        def falhar(**kwargs):
-            raise RuntimeError("429 rate limit")
-
-        falso = types.SimpleNamespace(completion=falhar)
-        with patch.dict(os.environ, {"OPENROUTER_API_KEY": "x"}), patch.dict(
-            sys.modules, {"litellm": falso}
+        with patch.dict(os.environ, {"OPENROUTER_API_KEY": "x"}), patch(
+            "jarvis.cerebro.urllib.request.urlopen",
+            side_effect=RuntimeError("429 rate limit"),
         ):
             self.assertIn("cota", c.chamar_reserva("oi", "motivo"))
 
     def test_falha_generica(self):
-        def falhar(**kwargs):
-            raise RuntimeError("sem rede")
-
-        falso = types.SimpleNamespace(completion=falhar)
-        with patch.dict(os.environ, {"OPENROUTER_API_KEY": "x"}), patch.dict(
-            sys.modules, {"litellm": falso}
+        with patch.dict(os.environ, {"OPENROUTER_API_KEY": "x"}), patch(
+            "jarvis.cerebro.urllib.request.urlopen", side_effect=OSError("sem rede")
         ):
             self.assertIn("reserva falharam", c.chamar_reserva("oi", "motivo"))
 

@@ -11,6 +11,7 @@ from .config import (
     CHAVE_GROQ,
     MODELO_GROQ,
     MODELO_RESERVA,
+    URL_OPENROUTER,
 )
 from .estado import definir_status, estado, tempos_etapas, trava_estado
 from .ferramentas import executar_ferramenta, ferramentas_openai
@@ -42,22 +43,32 @@ def carregar_instrucoes():
 
 def chamar_reserva(texto, motivo):
     """Fala direto com o OpenRouter quando o nucleo local falha ou demora."""
-    if not os.environ.get("OPENROUTER_API_KEY"):
+    chave = os.environ.get("OPENROUTER_API_KEY", "").strip()
+    if not chave:
         return ("O nucleo falhou e a reserva nao tem a variavel "
                 "OPENROUTER_API_KEY configurada, senhor.")
     try:
-        import litellm
-
-        litellm.suppress_debug_info = True
-        resposta = litellm.completion(
-            model=MODELO_RESERVA,
-            messages=[
-                {"role": "system", "content": carregar_instrucoes() + "\n" + REGRA_CONTEUDO_NAO_CONFIAVEL},
-                {"role": "user", "content": texto},
-            ],
-            timeout=40,
+        pedido = urllib.request.Request(
+            URL_OPENROUTER,
+            data=json.dumps({
+                "model": MODELO_RESERVA,
+                "messages": [
+                    {"role": "system", "content": carregar_instrucoes() + "\n" + REGRA_CONTEUDO_NAO_CONFIAVEL},
+                    {"role": "user", "content": texto},
+                ],
+                "temperature": 0.5,
+                "max_tokens": 300,
+            }).encode("utf-8"),
+            headers={
+                "Authorization": f"Bearer {chave}",
+                "Content-Type": "application/json",
+                "User-Agent": "JARVIS-HUD/1.0",
+            },
         )
-        return (resposta.choices[0].message.content or "").strip() or "Sem resposta da reserva, senhor."
+        with urllib.request.urlopen(pedido, timeout=40) as resposta:
+            dados = json.loads(resposta.read().decode("utf-8"))
+        conteudo = (dados["choices"][0]["message"].get("content") or "").strip()
+        return conteudo or "Sem resposta da reserva, senhor."
     except Exception as erro:
         detalhe = limpar_resposta(str(erro)).lower()
         if any(palavra in detalhe for palavra in ("rate limit", "429", "quota", "limit")):
@@ -102,7 +113,7 @@ def modelos_gemini():
 
 
 def _dict_chamada(chamada):
-    """Converte um tool_call do litellm para dicionário de mensagem assistente."""
+    """Converte um tool_call da Groq para dicionário de mensagem assistente."""
     try:
         return chamada.model_dump()
     except Exception:

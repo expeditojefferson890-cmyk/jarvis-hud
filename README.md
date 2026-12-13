@@ -106,12 +106,33 @@ python -m unittest discover -s tests -v
 python -m coverage run --source=jarvis -m unittest discover -s tests
 python -m coverage report
 python -m ruff check .
+python -m pip_audit -r requirements.txt --progress-spinner off
 python doctor.py
 ```
 
-O GitHub Actions (`.github/workflows/ci.yml`) roda lint, pyflakes, testes e
-cobertura mínima a cada push. A configuração fica em `pyproject.toml`
-(ruff, cobertura e metadados do projeto).
+Atalho único para tudo isso: `powershell -ExecutionPolicy Bypass -File tarefas.ps1`,
+ou `tarefas.ps1 testes`, `tarefas.ps1 lint`, `tarefas.ps1 cobertura`,
+`tarefas.ps1 backup`.
+
+O GitHub Actions (`.github/workflows/ci.yml`) roda lint, pyflakes, auditoria de
+vulnerabilidades, testes e cobertura mínima a cada push. A configuração fica em
+`pyproject.toml` (ruff, cobertura e metadados). Os hooks locais de
+`.pre-commit-config.yaml` rodam os mesmos checks antes do commit; instale uma
+vez com `python -m pre_commit install`.
+
+## Backup seguro
+
+```powershell
+python backup.py
+python backup.py --destino "G:\Meu Drive\Jarvis"
+python backup.py --com-historico
+```
+
+O `.zip` gerado contém apenas código, documentação e testes. Ficam de fora, por
+decisão explícita: `.env`, `credentials.json`, `token.json`, `memoria.db`,
+`hud_cache.json`, logs, áudio, caches e o `.git` (salvo com `--com-historico`).
+Guarde os segredos à parte, em cofre ou pacote com senha, e prefira um
+repositório privado para manter histórico de versões.
 
 ## Documentação
 

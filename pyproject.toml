@@ -1,6 +1,6 @@
 [project]
 name = "jarvis-hud"
-version = "1.0.0"
+version = "1.1.0"
 description = "Assistente pessoal J.A.R.V.I.S. com HUD, voz, e-mails e ferramentas locais."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -27,7 +27,7 @@ omit = ["jarvis/web/*"]
 [tool.coverage.report]
 show_missing = true
 skip_covered = true
-fail_under = 55
+fail_under = 78
 exclude_lines = [
     "if __name__ == .__main__.:",
     "raise NotImplementedError",
