@@ -121,8 +121,30 @@
     </section>
 
     <aside class="coluna coluna-direita">
+      <section class="card bloco-gestos" id="bloco_gestos">
+        <div class="card-topo"><span class="rotulo">CONTROLE POR GESTOS</span><span class="indice">05</span></div>
+        <div class="gestos-preview">
+          <video id="gestos_video" autoplay playsinline muted></video>
+          <canvas id="gestos_overlay"></canvas>
+          <div id="gestos_aviso" class="aviso-gesto">CÂMERA DESLIGADA</div>
+        </div>
+        <div class="gestos-info">
+          <div class="gestos-linha">
+            <span id="gestos_status">SISTEMA INATIVO</span>
+            <span class="ponto-gesto" id="gestos_ponto"></span>
+          </div>
+          <div class="gestos-stats">
+            <div><dt>MÃOS</dt><dd id="gestos_maos">0</dd></div>
+            <div><dt>GESTO</dt><dd id="gestos_gesto">—</dd></div>
+            <div><dt>CLIQUES</dt><dd id="gestos_cliques">0</dd></div>
+            <div><dt>SISTEMA</dt><dd id="gestos_fps">0 fps</dd></div>
+          </div>
+          <button type="button" id="gestos_botao" class="botao-gesto">ATIVAR CÂMERA</button>
+        </div>
+      </section>
+
       <section class="card bloco-protocolos">
-        <div class="card-topo"><span class="rotulo">PROTOCOLOS</span><span class="indice">05</span></div>
+        <div class="card-topo"><span class="rotulo">PROTOCOLOS</span><span class="indice">06</span></div>
         <div class="protocolos">
           <button type="button" class="tatico" data-cmd="faça o resumo do dia">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 6h14M5 12h14M5 18h9"/></svg>
@@ -144,12 +166,12 @@
       </section>
 
       <section class="card bloco-log">
-        <div class="card-topo"><span class="rotulo">REGISTRO // AO VIVO</span><span class="indice">06</span></div>
+        <div class="card-topo"><span class="rotulo">REGISTRO // AO VIVO</span><span class="indice">07</span></div>
         <div class="mini-terminal" id="log"><b>&gt;</b> Sistemas nominais.</div>
       </section>
 
       <section class="card bloco-meta">
-        <div class="card-topo"><span class="rotulo">CONFIGURAÇÃO</span><span class="indice">07</span></div>
+        <div class="card-topo"><span class="rotulo">CONFIGURAÇÃO</span><span class="indice">08</span></div>
         <dl class="meta">
           <div><dt>NÚCLEO</dt><dd>Gemini · Groq</dd></div>
           <div><dt>VOZ</dt><dd>Antonio Neural</dd></div>
@@ -187,6 +209,8 @@
     </form>
   </footer>
 </div>
+<div id="cursor_gesto" class="cursor-gesto" hidden aria-hidden="true"></div>
+<script type="module" src="/static/gestos/gestos.js"></script>
 <script src="/static/app.js"></script>
 </body>
 </html>

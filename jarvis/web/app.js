@@ -70,12 +70,16 @@ function desenhar(ts){
   const alvo=vals?medio:(0.16+0.05*Math.sin(t*1.4));
   energia+=(alvo-energia)*0.14;
 
+  // Zoom por gesto (duas mãos afastando/aproximando)
+  const zoomGesto = window.zoomGesto || 1;
+  const Rzoom = R * zoomGesto;
+
   // Halo externo muito sutil
-  const halo=g.createRadialGradient(cx,cy,R*0.2,cx,cy,R*1.5);
+  const halo=g.createRadialGradient(cx,cy,Rzoom*0.2,cx,cy,Rzoom*1.5);
   halo.addColorStop(0,cor(c,0.055));
   halo.addColorStop(0.55,cor(c,0.018));
   halo.addColorStop(1,cor(c,0));
-  g.fillStyle=halo;g.beginPath();g.arc(cx,cy,R*1.5,0,Math.PI*2);g.fill();
+  g.fillStyle=halo;g.beginPath();g.arc(cx,cy,Rzoom*1.5,0,Math.PI*2);g.fill();
 
   // Anel de traços externo
   const marcas=120;
@@ -83,7 +87,7 @@ function desenhar(ts){
     const ang=(k/marcas)*Math.PI*2-t*0.05;
     const maior=k%10===0;
     const v=vals?vals[Math.floor(k*vals.length/marcas)]/255:0;
-    const r0=R*1.06, r1=r0+(maior?10:5)+v*6;
+    const r0=Rzoom*1.06, r1=r0+(maior?10:5)+v*6;
     g.strokeStyle=cor(c,maior?0.42:0.14+v*0.4);
     g.lineWidth=maior?1.6:1;
     g.beginPath();
@@ -101,33 +105,39 @@ function desenhar(ts){
   for(const a of arcos){
     g.strokeStyle=cor(c,a.a);g.lineWidth=a.lw;
     g.beginPath();
-    g.arc(cx,cy,R*a.r,a.ini+t*a.vel,a.ini+t*a.vel+a.arco);
+    g.arc(cx,cy,Rzoom*a.r,a.ini+t*a.vel,a.ini+t*a.vel+a.arco);
     g.stroke();
   }
 
   // Anel dourado discreto
   g.save();g.strokeStyle='rgba(255,196,107,.30)';g.lineWidth=1;
-  g.setLineDash([R*0.010,R*0.035]);
-  g.beginPath();g.arc(cx,cy,R*0.64,-t*0.18,-t*0.18+Math.PI*2);g.stroke();
+  g.setLineDash([Rzoom*0.010,Rzoom*0.035]);
+  g.beginPath();g.arc(cx,cy,Rzoom*0.64,-t*0.18,-t*0.18+Math.PI*2);g.stroke();
   g.restore();g.setLineDash([]);
 
-  // Esfera de partículas
+  // Esfera de partículas — reagem ao áudio e à fala
   const a=t*0.10, ca=Math.cos(a), sa=Math.sin(a);
+  const falando = document.body.dataset.status === 'FALANDO';
+  const pulsoFala = falando ? (0.5 + 0.5 * Math.sin(t * 8)) : 0;
+  const intensidadeParticulas = 0.54 + energia * 0.18 + pulsoFala * 0.22;
+
   for(const p of PONTOS){
     const x=p[0]*ca-p[2]*sa;
     const z=p[0]*sa+p[2]*ca;
     const y=p[1]*Math.cos(0.32)-z*Math.sin(0.32);
     const z2=p[1]*Math.sin(0.32)+z*Math.cos(0.32);
     const esc=2.4/(2.4+z2);
-    const sx=cx+x*R*0.54*esc, sy=cy+y*R*0.54*esc;
+    const sx=cx+x*Rzoom*intensidadeParticulas*esc, sy=cy+y*Rzoom*intensidadeParticulas*esc;
     const brilho=Math.max(0.08,(z2+1)/2);
-    g.fillStyle=cor(c,0.08+brilho*0.45);
-    const lado=0.9+brilho*0.9;
+    const alphaBase = falando ? 0.25 : 0.08;
+    g.fillStyle=cor(c,alphaBase+brilho*0.55 + pulsoFala * 0.3);
+    const lado=0.9+brilho*0.9 + pulsoFala * 0.6;
     g.fillRect(sx,sy,lado,lado);
   }
 
-  // Núcleo
-  const raio=R*0.155*(1+energia*0.30);
+  // Núcleo — respira quando fala
+  const respiraFala = falando ? (0.12 * Math.sin(t * 12)) : 0;
+  const raio=Rzoom*0.155*(1+energia*0.30 + respiraFala);
   g.save();
   g.shadowBlur=34;g.shadowColor=cor(c,0.85);
   const grad=g.createRadialGradient(cx,cy,1,cx,cy,raio*2.4);
