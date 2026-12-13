@@ -1,20 +1,21 @@
-import os
-import sys
-import time
 import asyncio
-import subprocess
-import shutil
+import os
 import re
+import shutil
+import subprocess
+import sys
 import threading
+import time
 import unicodedata
 import uuid
-from datetime import datetime
 from collections import deque
-import numpy as np
-from openwakeword.model import Model
-from faster_whisper import WhisperModel
+from datetime import datetime
+
 import edge_tts
+import numpy as np
 import pygame
+from faster_whisper import WhisperModel
+from openwakeword.model import Model
 
 try:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")

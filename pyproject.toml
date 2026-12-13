@@ -1,0 +1,34 @@
+[project]
+name = "jarvis-hud"
+version = "1.0.0"
+description = "Assistente pessoal J.A.R.V.I.S. com HUD, voz, e-mails e ferramentas locais."
+readme = "README.md"
+requires-python = ">=3.11"
+authors = [{ name = "Senhor" }]
+license = { text = "Proprietary" }
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"
+exclude = ["legado", "hud_audio", "logs", "__pycache__", ".git", "meu_projeto_ia 02/legado"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I"]
+ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["E402"]
+"meu_projeto_ia 02/*" = ["E402"]
+
+[tool.coverage.run]
+source = ["jarvis"]
+omit = ["jarvis/web/*"]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+fail_under = 55
+exclude_lines = [
+    "if __name__ == .__main__.:",
+    "raise NotImplementedError",
+]

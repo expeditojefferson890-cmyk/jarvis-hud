@@ -1,0 +1,33 @@
+name: CI
+
+on:
+  push:
+    branches: [master, main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  testes:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Instalar dependencias de teste
+        run: python -m pip install -r requirements-test.txt
+
+      - name: Lint (ruff)
+        run: python -m ruff check .
+
+      - name: Checagem de nomes (pyflakes)
+        run: python -m pyflakes jarvis tests hud_jarvis.py noticias.py doctor.py "meu_projeto_ia 02"
+
+      - name: Testes com cobertura
+        run: python -m coverage run --source=jarvis -m unittest discover -s tests -v
+
+      - name: Relatorio de cobertura
+        run: python -m coverage report

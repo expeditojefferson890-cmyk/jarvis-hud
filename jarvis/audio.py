@@ -45,7 +45,6 @@ from .estado import (
     tempos_etapas,
 )
 
-
 fila_tts = queue.Queue()
 
 

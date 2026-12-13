@@ -3,7 +3,6 @@ import json
 import queue
 import threading
 
-
 ouvido_ativo = threading.Event()     # backend de captura ligado (sempre, na pratica)
 
 

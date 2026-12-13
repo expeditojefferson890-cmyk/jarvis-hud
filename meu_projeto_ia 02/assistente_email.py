@@ -1,12 +1,10 @@
-import os
 
 from config import carregar_env
 
 carregar_env()
 
-from litellm import completion
-
 from gerenciador_emails import listar_emails
+from litellm import completion
 
 
 def buscar_ultimos_emails(quantidade=20):

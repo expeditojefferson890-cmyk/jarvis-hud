@@ -23,5 +23,12 @@ Thumbs.db
 desktop.ini
 .DS_Store
 
+# Ferramentas de qualidade
+.coverage
+.coverage.*
+htmlcov/
+.ruff_cache/
+.pytest_cache/
+
 # Arquivo morto (versoes antigas)
 legado/

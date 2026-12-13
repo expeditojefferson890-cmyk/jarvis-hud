@@ -10,9 +10,8 @@ Depois disso, o gerenciador renova o acesso sozinho.
 import os
 import sys
 
-from google_auth_oauthlib.flow import InstalledAppFlow
-
 import gerenciador_emails as gerenciador
+from google_auth_oauthlib.flow import InstalledAppFlow
 
 
 def main():

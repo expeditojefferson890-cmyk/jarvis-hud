@@ -24,14 +24,13 @@ import threading
 import time
 import unicodedata
 
+import edge_tts
 import numpy as np
+import pygame
 import sounddevice as sd
+import speech_recognition as sr
 from scipy.io import wavfile
 from scipy.signal import resample_poly
-
-import edge_tts
-import pygame
-import speech_recognition as sr
 
 # --- Configuracoes -----------------------------------------------------------
 VOZ = "pt-BR-AntonioNeural"
