@@ -53,10 +53,17 @@ Falar por cima da resposta interrompe a voz (barge-in).
 
 ## Arquitetura
 
-- `hud_jarvis.py`: servidor Flask sobre Waitress, interface (HTML/CSS/JS embutidos), captura de áudio,
-  cérebro (Gemini com reserva OpenRouter/Groq) e ferramentas.
-- `meu_projeto_ia 02/gerenciador_emails.py`: IMAP/SMTP por UID (identificador estável).
-- `tests/`: testes automatizados das travas de confirmação, do IMAP por UID e da memória.
+- `hud_jarvis.py`: ponto de entrada; a implementação vive no pacote `jarvis/`.
+- `jarvis/config.py`: caminhos, logging, `.env` e constantes.
+- `jarvis/memoria.py`: histórico em SQLite e cache de respostas.
+- `jarvis/estado.py`: estado compartilhado entre servidor, ouvido e interface.
+- `jarvis/ferramentas.py`: notícias, e-mails, OpenCode e a trava de dupla confirmação.
+- `jarvis/cerebro.py`: Gemini, Groq e a reserva OpenRouter.
+- `jarvis/audio.py`: edge-tts, voz local do Windows e ouvido com FFmpeg.
+- `jarvis/servidor.py`: rotas Flask/Waitress e janela nativa.
+- `jarvis/web/`: `index.html`, `style.css` e `app.js` separados.
+- `meu_projeto_ia 02/gerenciador_emails.py`: API do Gmail com OAuth2 (IDs em texto).
+- `tests/`: testes automatizados das travas de confirmação, do Gmail e da memória.
 - `logs/hud.log`: log rotativo (3 arquivos de 1 MB); `memoria.db`: últimas falas em SQLite.
 - `legado/`: versões antigas (`painel.py`, `ouvido_hud.py`, cópias da HUD) guardadas fora do caminho
   de execução.
@@ -64,7 +71,9 @@ Falar por cima da resposta interrompe a voz (barge-in).
 ## Estrutura de pastas
 
 ```
-hud_jarvis.py        HUD principal
+hud_jarvis.py        ponto de entrada da HUD
+jarvis/              pacote: config, memoria, estado, ferramentas, cerebro, audio, servidor
+jarvis/web/          HTML, CSS e JavaScript da interface
 jarvis.py            atalho de voz por OpenCode
 voz.py               assistente de voz no terminal
 noticias.py          boletim por RSS

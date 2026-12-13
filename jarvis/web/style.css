@@ -1,0 +1,160 @@
+@import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700&family=Share+Tech+Mono&display=swap');
+:root{
+  --bg:#030811; --cyan:#00f0ff; --accent:#00f0ff; --dim:#0a1a2f; --txt:#9fd8e8;
+  --font:'Share Tech Mono','Consolas',monospace; --display:'Orbitron','Consolas',monospace;
+  --glow-cyan:#00f0ff; --glow-gold:#ffd700; --glow-intensity:0.8;
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100vh;max-height:100vh;overflow:hidden;color:var(--txt);font-family:var(--font);
+  background-color:var(--bg);
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='48' viewBox='0 0 56 48'%3E%3Cpath d='M14 0h28l14 24-14 24H14L0 24z' fill='none' stroke='%2300f0ff' stroke-opacity='.06' stroke-width='1'/%3E%3C/svg%3E"),
+                    radial-gradient(ellipse at 50% 42%,rgba(0,80,120,.20),transparent 62%);
+  background-size:56px 48px,100% 100%}
+body[data-status="OUVINDO"]{--accent:#00ff88}
+body[data-status="PROCESSANDO"]{--accent:#ffb700}
+body[data-status="TRANSCREVENDO"]{--accent:#b98cff}
+body[data-status="TRANSCREVENDO"] .status,body[data-status="TRANSCREVENDO"] .state{
+  color:#c9a3ff;border-color:#00f0ff;animation:transcrevendo .5s ease-in-out infinite alternate}
+@keyframes transcrevendo{
+  from{color:#c9a3ff;box-shadow:0 0 8px rgba(0,240,255,.3) inset,0 0 10px rgba(185,140,255,.4)}
+  to{color:#00f0ff;box-shadow:0 0 18px rgba(0,240,255,.6) inset,0 0 26px rgba(0,240,255,.7)}
+}
+body::before{content:'';position:fixed;inset:0;pointer-events:none;z-index:9;
+  background:repeating-linear-gradient(0deg,rgba(0,240,255,.025) 0 1px,transparent 1px 4px);
+  opacity:.55}
+body::after{content:'';position:fixed;inset:0;pointer-events:none;z-index:8;
+  background:radial-gradient(ellipse at 50% 45%,transparent 30%,rgba(0,0,0,.75) 100%)}
+.hud{height:100vh;max-height:100vh;min-height:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:8px;padding:10px 16px 28px}
+header{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid rgba(0,240,255,.22);
+  padding-bottom:8px;letter-spacing:2px}
+.brand{font-family:var(--display);font-size:19px;color:var(--cyan);text-shadow:0 0 14px rgba(0,240,255,.55)}
+.brand span{font-family:var(--font);font-size:11px;color:#4f8798;letter-spacing:3px}
+.status{font-family:var(--display);font-size:12px;padding:6px 16px;border:1px solid var(--cyan);
+  color:var(--cyan);letter-spacing:3px;box-shadow:0 0 18px rgba(0,240,255,.3) inset,0 0 25px rgba(0,240,255,.2);
+  position:relative;}
+.status::after{
+  content:'';position:absolute;inset:0;border:1px solid var(--cyan);border-radius:3px;
+  pointer-events:none;opacity:.6;animation:neonPulse 2s ease-in-out infinite alternate;}
+@keyframes neonPulse{from{box-shadow:0 0 10px rgba(0,240,255,.2);}to{box-shadow:0 0 25px rgba(0,240,255,.5);}}
+main{display:grid;grid-template-columns:230px 1fr 230px;gap:12px;min-height:0}
+.panel{border:1px solid rgba(0,240,255,.25);background:linear-gradient(160deg,rgba(0,240,255,.06),transparent 55%);
+  padding:16px;display:flex;flex-direction:column;gap:18px;clip-path:polygon(0 0,100% 0,100% 96%,94% 100%,0 100%);
+  box-shadow:0 0 25px rgba(0,240,255,.18),0 0 10px rgba(255,215,0,.1);position:relative;}
+.panel::before{
+  content:'';position:absolute;top:0;left:0;right:0;height:1px;background:linear-gradient(90deg,var(--cyan),transparent);
+  pointer-events:none;opacity:.8;}
+.label{font-size:10px;letter-spacing:3px;color:#4f8798;border-bottom:1px solid rgba(0,240,255,.18);padding-bottom:7px}
+.clock{font-family:var(--display);font-size:29px;color:var(--cyan);text-shadow:0 0 22px rgba(0,240,255,.5),0 0 35px rgba(0,240,255,.3)}
+.date{font-size:12px;color:#6aa9bb;letter-spacing:2px;margin-top:-13px}
+.metric{font-size:11px;letter-spacing:2px}
+.metric b{float:right;color:var(--cyan);font-weight:normal}
+.bar{height:6px;background:rgba(0,240,255,.12);margin-top:7px;overflow:hidden;box-shadow:0 0 8px rgba(0,240,255,.2) inset}
+.bar i{display:block;height:100%;width:0;background:var(--cyan);box-shadow:0 0 12px var(--cyan),0 0 6px var(--cyan);transition:width .4s}
+.sys{margin-top:auto;font-size:10px;color:#3d6f80;letter-spacing:2px;line-height:1.9}
+.state{font-family:var(--display);font-size:17px;color:var(--cyan);letter-spacing:3px;text-shadow:0 0 18px rgba(0,240,255,.6),0 0 28px rgba(0,240,255,.4)}
+.log{font-size:11px;line-height:1.9;color:#5b93a5;word-break:break-word;max-height:190px;overflow:hidden}
+.log span{color:var(--cyan)}
+.core{position:relative;min-height:0;display:flex;align-items:center;justify-content:center;height:310px;}
+#reator{width:100%;height:100%;display:block}
+.core-label{position:absolute;bottom:4px;left:50%;transform:translateX(-50%);font-size:10px;
+  letter-spacing:5px;color:#4f8798;white-space:nowrap}
+footer{border-top:1px solid rgba(0,240,255,.22);padding-top:8px;display:grid;grid-template-rows:auto auto;gap:6px;min-height:0}
+.legend{display:grid;grid-template-columns:1fr;gap:4px;overflow:hidden;min-height:0;
+  width:100%;max-width:760px;margin:0 auto}
+.linha{border-left:2px solid rgba(0,240,255,.35);padding-left:12px;min-width:0}
+.linha span{display:block;font-size:9px;letter-spacing:4px;color:#4f8798;margin-bottom:6px}
+.linha p{font-size:12px;color:#bfe9f5;line-height:1.4;overflow:hidden;
+  display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical}
+body.expandido .linha p{display:block;-webkit-line-clamp:unset;white-space:pre-wrap}
+body.expandido .legend{max-height:170px;overflow:auto;padding-right:6px}
+.linha.jarvis span{color:var(--cyan)}
+.linha.jarvis b{color:#e8ffff;font-weight:normal}
+form{display:flex;gap:8px;height:38px;flex:0 0 auto;
+  width:100%;max-width:760px;margin:0 auto}
+button,input{font-family:var(--font);background:rgba(0,240,255,.05);color:var(--cyan);
+  border:1px solid rgba(0,240,255,.35);padding:0 18px;letter-spacing:2px;font-size:12px;outline:none}
+button{cursor:pointer;transition:all .2s}
+button:hover{background:rgba(0,240,255,.22);box-shadow:0 0 22px rgba(0,240,255,.35)}
+button.ativo{background:rgba(0,240,255,.28);box-shadow:0 0 16px rgba(0,240,255,.4)}
+button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+input{flex:1;padding-left:14px;color:#dff9ff}
+input::placeholder{color:#3d6f80}
+body[data-status="OUVINDO"] .status,body[data-status="OUVINDO"] .state{color:#ffb84d;border-color:#ffb84d}
+body[data-status="PROCESSANDO"] .status,body[data-status="PROCESSANDO"] .state{color:#b98cff;border-color:#b98cff}
+body[data-status="FALANDO"] .status,body[data-status="FALANDO"] .state{color:#eaffff;text-shadow:0 0 18px var(--accent)}
+
+/* Mark VII — realces dinâmicos e componentes táticos */
+.brand,.clock,.status,.state,.linha.jarvis span,.metric b{color:var(--accent)}
+.status,.linha,.panel{border-color:var(--accent)}
+.brand{text-shadow:0 0 18px var(--accent)}
+.clock{text-shadow:0 0 20px var(--accent)}
+.bar{height:8px;padding:2px;background:rgba(255,255,255,.04)}
+.bar i{display:block;height:100%;width:0;
+  background:repeating-linear-gradient(90deg,var(--accent) 0 6px,transparent 6px 9px);
+  box-shadow:0 0 8px var(--accent)}
+.temperatura{font-family:var(--display);font-size:22px;color:var(--accent)}
+.panel{gap:10px;padding:12px;clip-path:polygon(0 0,100% 0,100% 94%,94% 100%,0 100%)}
+.protocolos{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+button.tatico{font-size:10px;padding:8px 4px;letter-spacing:1px;line-height:1.2;
+  background:rgba(0,240,255,.05);border:1px solid var(--accent);color:var(--accent);
+  clip-path:polygon(0 0,100% 0,100% 75%,88% 100%,0 100%);
+  box-shadow:0 0 8px rgba(0,240,255,.12) inset}
+button.tatico:hover{background:rgba(255,255,255,.12);box-shadow:0 0 20px var(--accent),0 0 12px var(--accent) inset,0 0 8px var(--glow-gold) inset}
+button.tatico:hover{background:rgba(255,255,255,.10);box-shadow:0 0 14px var(--accent)}
+.mini-terminal{font-size:10px;line-height:1.5;color:#7fa6b5;max-height:92px;overflow:hidden;
+  border-top:1px solid rgba(0,240,255,.18);padding-top:6px;word-break:break-word}
+.mini-terminal b{color:var(--accent);font-weight:normal}
+
+/* Referência Mark VII */
+.titulo{font-family:var(--display);font-size:12px;letter-spacing:2px;color:#bfe9f5}
+.cabecalho-direito{display:flex;flex-direction:column;align-items:flex-end;font-size:9px;color:#4f8798;letter-spacing:2px}
+.cabecalho-direito b{font-size:13px;color:var(--accent);letter-spacing:4px}
+.clima-card{display:flex;align-items:center;gap:10px;border:1px solid rgba(0,240,255,.2);
+  padding:8px;background:rgba(0,240,255,.03)}
+.clima-card svg{width:34px;height:34px;flex:0 0 auto;fill:none;stroke:var(--accent);stroke-width:1.5}
+.clima-card div{display:flex;flex-direction:column;line-height:1.35}
+.clima-card b{font-family:var(--display);font-size:18px;color:var(--accent)}
+.clima-card span,.clima-card small{font-size:9px;color:#7fa6b5;letter-spacing:1px}
+.clima-card .local{font-size:8px;color:#4f8798;letter-spacing:2px}
+.protocolos{grid-template-columns:1fr;gap:7px}
+button.tatico{width:100%;font-size:11px;letter-spacing:2px;padding:7px 4px;
+  text-shadow:0 0 8px var(--accent);box-shadow:0 0 8px rgba(0,240,255,.12) inset}
+button.tatico:hover{box-shadow:0 0 16px var(--accent),0 0 10px var(--accent) inset}
+.core-label{top:4px;bottom:auto}
+.chips{position:absolute;bottom:22%;left:50%;transform:translateX(-50%);display:flex;gap:14px;
+  font-size:8px;letter-spacing:2px;color:#4f8798;white-space:nowrap}
+footer{grid-template-rows:auto auto auto;gap:4px;padding-top:6px;padding-bottom:4px}
+.rodape-hora{text-align:center;line-height:1.2}
+.rodape-hora b{font-family:var(--display);font-size:14px;color:var(--accent);letter-spacing:3px}
+.rodape-hora small{display:block;font-size:8px;color:#6aa9bb;letter-spacing:2px}
+
+/* Impacto neon da referência */
+.panel,.clima-card,.status,.mini-terminal,.bar,input,button,button.tatico{
+  border:1.5px solid #00f0ff;
+  box-shadow:0 0 15px rgba(0,240,255,.35), inset 0 0 10px rgba(0,240,255,.07);
+}
+.label,.date,.sys,.mini-terminal,.clima-card span,.clima-card small,.chips{color:#a9d8e6}
+.sys{background:rgba(0,30,50,.45);padding:8px;position:relative;overflow:hidden;
+  clip-path:polygon(0 0,100% 0,100% 80%,92% 100%,0 100%)}
+.sys::after{content:'';position:absolute;left:-45%;bottom:0;height:3px;width:45%;
+  background:#00f0ff;box-shadow:0 0 12px #00f0ff;animation:varredura 2.6s linear infinite}
+@keyframes varredura{to{left:100%}}
+
+/* Acabamento cinematográfico */
+.bokeh{position:fixed;inset:0;z-index:0;overflow:hidden;pointer-events:none}
+.bokeh i{position:absolute;display:block;border-radius:50%;filter:blur(70px);opacity:.32}
+.bokeh i:nth-child(1){width:420px;height:420px;left:8%;top:18%;
+  background:radial-gradient(circle,#00e5ff,transparent 70%);animation:deriva1 17s ease-in-out infinite}
+.bokeh i:nth-child(2){width:360px;height:360px;right:10%;top:38%;
+  background:radial-gradient(circle,#ff9d00,transparent 70%);animation:deriva2 21s ease-in-out infinite}
+.bokeh i:nth-child(3){width:300px;height:300px;left:42%;bottom:8%;
+  background:radial-gradient(circle,#00ff88,transparent 70%);animation:deriva1 25s ease-in-out infinite reverse}
+@keyframes deriva1{50%{transform:translate(90px,60px) scale(1.15)}}
+@keyframes deriva2{50%{transform:translate(-80px,-70px) scale(1.1)}}
+.hud{position:relative;z-index:1}
+.hud::after{content:'';position:absolute;left:0;right:0;top:0;height:2px;pointer-events:none;
+  background:linear-gradient(90deg,transparent,var(--accent),transparent);
+  box-shadow:0 0 18px var(--accent);opacity:.5;animation:scanhud 7s linear infinite}
+@keyframes scanhud{0%{top:0}100%{top:100%}}
+.panel,.clima-card,.mini-terminal,.sys{backdrop-filter:blur(8px);
+  background:linear-gradient(150deg,rgba(0,40,60,.55),rgba(0,12,24,.28))}
+.panel{border-radius:4px}

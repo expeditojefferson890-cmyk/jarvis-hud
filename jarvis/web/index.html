@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="jarvis-token" content="__TOKEN__">
+<title>J.A.R.V.I.S. // HUD</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body data-status="STANDBY">
+<div class="bokeh"><i></i><i></i><i></i></div>
+<div class="hud">
+  <header>
+    <div class="brand">hud_jarvis.py</div>
+    <div class="titulo">hud_jarvis visualizacao 3D HUD [Mark VII]</div>
+    <div class="cabecalho-direito"><span>Ns 45-10</span><b>JARVIS</b></div>
+    <div class="status" id="status">STANDBY</div>
+  </header>
+  <main>
+    <aside class="panel">
+      <div class="label">TELEMETRIA // AMBIENTE</div>
+      <div class="clima-card">
+        <svg viewBox="0 0 40 40"><path d="M10 27h18a7 7 0 0 0 1-14 10 10 0 0 0-19 3 6 6 0 0 0 0 11z"/></svg>
+        <div>
+          <b id="temperatura">-- °C</b>
+          <span id="condicao">Carregando...</span>
+          <small id="vento">Vento -- km/h</small>
+          <small id="umidade">Umidade --%</small>
+        </div>
+      </div>
+      <div class="metric">CPU <b id="cpu_val">0%</b><div class="bar"><i id="cpu_bar"></i></div></div>
+      <div class="metric">MEMORIA RAM <b id="ram_val">0%</b><div class="bar"><i id="ram_bar"></i></div></div>
+      <div class="metric">DISCO <b id="disco_val">0%</b><div class="bar"><i id="disco_bar"></i></div></div>
+      <div class="metric">BATERIA <b id="bateria_val">--</b><div class="bar"><i id="bateria_bar"></i></div></div>
+      <div class="sys" id="sys_estado">NUCLEO: ONLINE<br>CANAL: SEGURO<br>MARK VII / HUD<br>SSE: ATIVO</div>
+    </aside>
+    <section class="core">
+      <canvas id="reator"></canvas>
+      <div class="core-label">ARC REACTOR // MARK VII</div>
+      <div class="chips">STANDBY &nbsp;·&nbsp; LISTENING &nbsp;·&nbsp; PROCESSANDO</div>
+    </section>
+    <aside class="panel">
+      <div class="label">PROTOCOLOS // LOG</div>
+      <div class="state" id="estado_texto">STANDBY</div>
+      <div class="protocolos">
+        <button type="button" class="tatico" data-cmd="faça o resumo do dia">[ RESUMO DO DIA ]</button>
+        <button type="button" class="tatico" data-cmd="leia meus e-mails">[ LER E-MAILS ]</button>
+        <button type="button" class="tatico" data-cmd="busque as notícias">[ NOTÍCIAS ]</button>
+        <button type="button" class="tatico" data-cmd="status do sistema">[ STATUS DO SISTEMA ]</button>
+      </div>
+      <div class="mini-terminal" id="log"><b>&gt;</b> Sistemas nominais.</div>
+      <div class="sys">PROTOCOLO: JARVIS-PT<br>GEMINI LIVE / STREAM<br>FONTE: ANTONIO NEURAL<br>PITCH: -2Hz / RATE: +5%</div>
+    </aside>
+  </main>
+  <footer>
+    <div class="rodape-hora"><b id="hora">--:--:--</b><small id="data">--/--/----</small></div>
+    <div class="legend">
+      <div class="linha"><span>ULTIMA FALA</span><p id="legenda_usuario">—</p></div>
+      <div class="linha jarvis"><span>J.A.R.V.I.S.</span><p id="legenda_jarvis"><b>Pronto, senhor.</b></p></div>
+    </div>
+    <form id="form">
+      <button type="button" id="mic">MIC</button>
+      <button type="button" id="continuo" title="Escuta contínua">CONTÍNUO</button>
+      <button type="button" id="txt" title="Expandir ou recolher o texto completo">TEXTO</button>
+      <input id="campo" autocomplete="off" placeholder="Digite um comando ou 'texto completo'...">
+      <button type="submit">ENVIAR</button>
+    </form>
+  </footer>
+</div>
+<script src="/static/app.js"></script>
+</body>
+</html>

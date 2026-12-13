@@ -1,4 +1,4 @@
-"""Trava de dupla confirmacao do hud_jarvis.
+"""Trava de dupla confirmacao (jarvis.ferramentas) e token local (jarvis.servidor).
 
 Roda com: python -m unittest discover -s tests -v
 """
@@ -10,7 +10,8 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-import hud_jarvis as h  # noqa: E402
+from jarvis import ferramentas as h  # noqa: E402
+from jarvis import servidor as s  # noqa: E402
 
 
 class TravaDeConfirmacao(unittest.TestCase):
@@ -24,7 +25,6 @@ class TravaDeConfirmacao(unittest.TestCase):
             self.executados.append(("opencode", pedido)),
             "saida do opencode",
         )[1]
-        h.gerar_audio = lambda texto: "teste.mp3"
         self._limpar()
 
     def tearDown(self):
@@ -124,7 +124,7 @@ class TokenLocal(unittest.TestCase):
     """O servidor so aceita escrita com o token entregue na pagina."""
 
     def setUp(self):
-        self.cliente = h.app.test_client()
+        self.cliente = s.app.test_client()
 
     def test_post_sem_token_recebe_403(self):
         resposta = self.cliente.post("/api/status", json={"status": "STANDBY"})
@@ -134,13 +134,13 @@ class TokenLocal(unittest.TestCase):
         resposta = self.cliente.post(
             "/api/status",
             json={"status": "STANDBY"},
-            headers={"X-Jarvis-Token": h.TOKEN_HUD},
+            headers={"X-Jarvis-Token": s.TOKEN_HUD},
         )
         self.assertEqual(resposta.status_code, 200)
 
     def test_pagina_entrega_o_token(self):
         corpo = self.cliente.get("/").get_data(as_text=True)
-        self.assertIn(h.TOKEN_HUD, corpo)
+        self.assertIn(s.TOKEN_HUD, corpo)
         self.assertNotIn("__TOKEN__", corpo)
 
 
