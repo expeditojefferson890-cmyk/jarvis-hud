@@ -135,6 +135,7 @@ footer{grid-template-rows:auto auto auto;gap:4px;padding-top:6px;padding-bottom:
 .label,.date,.sys,.mini-terminal,.clima-card span,.clima-card small,.chips{color:#a9d8e6}
 .sys{background:rgba(0,30,50,.45);padding:8px;position:relative;overflow:hidden;
   clip-path:polygon(0 0,100% 0,100% 80%,92% 100%,0 100%)}
+.sys.alerta{color:#ff6b6b;text-shadow:0 0 12px rgba(255,60,60,.55)}
 .sys::after{content:'';position:absolute;left:-45%;bottom:0;height:3px;width:45%;
   background:#00f0ff;box-shadow:0 0 12px #00f0ff;animation:varredura 2.6s linear infinite}
 @keyframes varredura{to{left:100%}}

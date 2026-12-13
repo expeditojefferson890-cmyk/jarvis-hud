@@ -15,6 +15,7 @@ import webview
 from flask import Flask, Response, jsonify, request, send_from_directory, stream_with_context
 
 from . import estado as estado_mod
+from . import saude as saude_mod
 from .audio import (
     agendar_tts,
     encerrar_worker_tts,
@@ -22,8 +23,8 @@ from .audio import (
     gerar_audio,
     iniciar_ouvido,
     mic_diagnostico,
-    tts_estados,
     trava_tts,
+    tts_estados,
     worker_tts,
 )
 from .cerebro import (
@@ -31,13 +32,11 @@ from .cerebro import (
     cliente_gemini,
     evento_fim_json,
     evento_frase_json,
-    gerar_groq,
     iniciar_cliente_gemini,
     modelos_gemini,
     prompt_sistema,
 )
 from .config import (
-    CHAVE_GROQ,
     LOG,
     PASTA_AUDIO,
     PASTA_BASE,
@@ -71,7 +70,6 @@ from .memoria import (
     trava_historico,
 )
 from .texto import chave_pergunta, dividir_frases, limpar_resposta, resposta_local
-
 
 app = Flask(
     __name__,
@@ -130,8 +128,11 @@ def telemetria():
     with trava_estado:
         status = estado["status"]
     agora = datetime.now()
+    resumo_saude = saude_mod.resumo()
     return jsonify(
         status=status,
+        versao=resumo_saude["versao"],
+        saude=resumo_saude,
         cpu=round(psutil.cpu_percent(interval=None), 1),
         ram=round(memoria.percent, 1),
         ram_usada=round(memoria.used / (1024 ** 3), 1),
@@ -145,6 +146,12 @@ def telemetria():
         mic_dispositivo=mic_diagnostico["dispositivo"],
         mic_sem_sinal_seg=round(time.time() - float(mic_diagnostico["ultimo_sinal"]), 1),
     )
+
+
+@app.route("/api/saude")
+def api_saude():
+    """Diagnostico legivel por maquina, sem revelar valores de credenciais."""
+    return jsonify(saude_mod.resumo(forcar=True))
 
 
 _clima_cache = {"dados": None, "atualizado": 0.0}
@@ -364,29 +371,6 @@ def api_chat():
             yield evento_fim_json(imediata)
             return
 
-        if False and CHAVE_GROQ:
-            mensagens = [{"role": "system", "content": prompt_sistema()}]
-            with trava_historico:
-                for item in historico:
-                    papel = "assistant" if item["role"] == "assistant" else "user"
-                    mensagens.append({"role": papel, "content": item["content"]})
-            mensagens.append({"role": "user", "content": texto})
-            emitiu = [False]
-            try:
-                for linha in gerar_groq(mensagens, texto):
-                    emitiu[0] = True
-                    yield linha
-                return
-            except Exception as erro:
-                print(f"[Groq] falhou: {erro}", flush=True)
-                if emitiu[0]:
-                    final = limpar_resposta(chamar_rapido(texto))
-                    registrar_historico(texto, final)
-                    yield evento_frase_json(final)
-                    yield evento_fim_json(final)
-                    return
-                # Nada foi dito ainda: segue para o Gemini na cascata.
-
         from google.genai import types
 
         conteudos = []
@@ -445,7 +429,10 @@ def api_chat():
                     resultado = executar_ferramenta(nome, argumentos)
                     conteudos.append(types.Content(
                         role="user",
-                        parts=[types.Part(text=f"Resultado da ferramenta {nome}: {resultado}")],
+                        parts=[types.Part(
+                            text=f"Resultado da ferramenta {nome}: "
+                                 f"<<<DADOS_NAO_CONFIAVEIS\n{resultado}\n>>>"
+                        )],
                     ))
                 final = None
                 for modelo in modelos_gemini():

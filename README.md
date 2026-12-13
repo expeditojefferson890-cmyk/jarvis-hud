@@ -58,12 +58,16 @@ Falar por cima da resposta interrompe a voz (barge-in).
 - `jarvis/memoria.py`: histórico em SQLite e cache de respostas.
 - `jarvis/estado.py`: estado compartilhado entre servidor, ouvido e interface.
 - `jarvis/ferramentas.py`: notícias, e-mails, OpenCode e a trava de dupla confirmação.
-- `jarvis/cerebro.py`: Gemini, Groq e a reserva OpenRouter.
+- `jarvis/cerebro.py`: Gemini, Groq e a reserva OpenRouter, com guarda contra
+  injeção de prompt em conteúdo de e-mail e notícia.
 - `jarvis/audio.py`: edge-tts, voz local do Windows e ouvido com FFmpeg.
+- `jarvis/saude.py`: diagnóstico exibido na HUD e em `/api/saude`.
 - `jarvis/servidor.py`: rotas Flask/Waitress e janela nativa.
 - `jarvis/web/`: `index.html`, `style.css` e `app.js` separados.
 - `meu_projeto_ia 02/gerenciador_emails.py`: API do Gmail com OAuth2 (IDs em texto).
-- `tests/`: testes automatizados das travas de confirmação, do Gmail e da memória.
+- `doctor.py`: diagnóstico do ambiente (pacotes, FFmpeg, credenciais, porta, microfone).
+- `tests/`: 187 testes automatizados de áudio, cérebro, clima, rotas, trava de
+  confirmação, doutor, Gmail, memória, notícias, saúde e texto.
 - `logs/hud.log`: log rotativo (3 arquivos de 1 MB); `memoria.db`: últimas falas em SQLite.
 - `legado/`: versões antigas (`painel.py`, `ouvido_hud.py`, cópias da HUD) guardadas fora do caminho
   de execução.
@@ -72,12 +76,16 @@ Falar por cima da resposta interrompe a voz (barge-in).
 
 ```
 hud_jarvis.py        ponto de entrada da HUD
-jarvis/              pacote: config, memoria, estado, ferramentas, cerebro, audio, servidor
+jarvis/              pacote: config, memoria, estado, ferramentas, cerebro, audio, saude, servidor
 jarvis/web/          HTML, CSS e JavaScript da interface
 jarvis.py            atalho de voz por OpenCode
 voz.py               assistente de voz no terminal
 noticias.py          boletim por RSS
+doctor.py            diagnóstico do ambiente
 requirements.txt     dependências com versões fixas
+requirements-test.txt dependências de teste e lint
+pyproject.toml       ruff, cobertura e metadados
+.github/             CI e Dependabot
 tests/               testes (unittest)
 logs/                log rotativo da HUD
 legado/              código antigo, não executado
@@ -91,15 +99,39 @@ meu_projeto_ia 02/   e-mails (OAuth), scripts e credenciais fora do Git
 - O `.env` é negado às ferramentas de arquivo do agente.
 - Movimentação destrutiva de arquivos só mediante pedido explícito.
 
-## Testes
+## Testes e qualidade
 
 ```powershell
 python -m unittest discover -s tests -v
+python -m coverage run --source=jarvis -m unittest discover -s tests
+python -m coverage report
+python -m ruff check .
+python doctor.py
 ```
+
+O GitHub Actions (`.github/workflows/ci.yml`) roda lint, pyflakes, testes e
+cobertura mínima a cada push. A configuração fica em `pyproject.toml`
+(ruff, cobertura e metadados do projeto).
+
+## Documentação
+
+- `ARCHITECTURE.md`: módulos, fluxo de uma pergunta e limites de confiança.
+- `SECURITY.md`: modelo de ameaça, controles e riscos residuais.
+- `TROUBLESHOOTING.md`: o que fazer quando a HUD, o áudio ou o Gmail falham.
+- `CHANGELOG.md`: histórico de versões.
+
+## Autostart
+
+`Jarvis_Segundo_Plano.vbs` inicia `pythonw hud_jarvis.py` em segundo plano no
+logon. Para o assistente de terminal, troque conscientemente por `voz.py`.
 
 ## Limitações conhecidas
 
 - O Gmail usa OAuth2 e a API oficial; se o Google expirar ou revogar o acesso,
   rode novamente `python "meu_projeto_ia 02/autorizar_gmail.py"`.
+- Enquanto o app OAuth estiver em modo "Testing" no Google Cloud, o refresh
+  token expira em sete dias; publique o app ou reautorize semanalmente.
 - Se o microfone ficar em silêncio digital, a HUD avisa no log e na telemetria;
   verifique o mudo físico e a permissão de microfone do Windows.
+- O `.env` e o `token.json` ficam em texto puro no disco; restrinja a ACL e
+  mantenha uma cópia de segurança fora do computador.

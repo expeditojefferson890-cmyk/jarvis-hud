@@ -3,7 +3,6 @@ import logging
 import logging.handlers
 import os
 
-
 PASTA_PACOTE = os.path.dirname(os.path.abspath(__file__))
 PASTA_BASE = os.path.dirname(PASTA_PACOTE)
 
@@ -157,3 +156,6 @@ MODELO_GEMINI = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
 
 
 CAMINHO_MEMORIA = os.path.join(PASTA_BASE, "memoria.db")
+
+
+VERSAO = "1.0.0"

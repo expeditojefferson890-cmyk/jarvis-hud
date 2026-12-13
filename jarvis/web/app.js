@@ -256,6 +256,16 @@ async function telemetria(){
       else if(d.mic_sem_sinal_seg>20) sys.textContent='MICROFONE SEM SINAL — VERIFIQUE O MUDO';
       else sys.textContent='MIC ATIVO · NIVEL '+Math.round(d.mic_nivel||0);
     }
+    const saude=document.getElementById('saude_sistema');
+    if(saude && d.saude){
+      if(d.saude.ok){
+        saude.textContent='SISTEMAS: OK · v'+d.saude.versao;
+        saude.classList.remove('alerta');
+      }else{
+        saude.textContent='ATENCAO: '+(d.saude.falhas||[]).join(' · ');
+        saude.classList.add('alerta');
+      }
+    }
     if(document.body.dataset.status!==d.status){
       document.body.dataset.status=d.status;
       document.getElementById('status').textContent=d.status;
