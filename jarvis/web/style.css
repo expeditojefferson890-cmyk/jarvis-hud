@@ -217,30 +217,30 @@ body[data-status="FALANDO"] .chips [data-estado="FALANDO"]{
 .mini-terminal b{color:var(--ciano);font-weight:400}
 
 /* ---------- Gestos ---------- */
-.bloco-gestos{padding-bottom:10px}
+.bloco-gestos{flex:0 0 auto;padding-bottom:10px}
 .gestos-preview{
-  position:relative;width:100%;aspect-ratio:4/3;background:#000;
+  position:relative;width:100%;aspect-ratio:16/9;max-height:106px;background:#000;
   border-radius:1px;overflow:hidden;border:1px solid var(--linha);
 }
 #gestos_video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:.35;transform:scaleX(-1)}
 #gestos_overlay{position:absolute;inset:0;width:100%;height:100%;transform:scaleX(-1)}
 .aviso-gesto{
   position:absolute;inset:0;display:flex;align-items:center;justify-content:center;
-  background:rgba(0,0,0,.6);font-family:var(--mono);font-size:10px;
-  color:var(--texto-fraco);letter-spacing:.12em;text-align:center;padding:20px;
+  background:rgba(0,0,0,.6);font-family:var(--mono);font-size:9px;
+  color:var(--texto-fraco);letter-spacing:.12em;text-align:center;padding:14px;
 }
-.gestos-info{margin-top:12px;display:flex;flex-direction:column;gap:10px}
+.gestos-info{margin-top:9px;display:flex;flex-direction:column;gap:7px}
 .gestos-linha{display:flex;align-items:center;justify-content:space-between;gap:8px}
-#gestos_status{font-family:var(--mono);font-size:9px;letter-spacing:.08em;color:var(--texto-medio)}
-.ponto-gesto{width:6px;height:6px;border-radius:50%;background:var(--texto-fraco);box-shadow:0 0 5px rgba(0,0,0,.5)}
+#gestos_status{font-family:var(--mono);font-size:8.5px;letter-spacing:.06em;color:var(--texto-medio)}
+.ponto-gesto{width:6px;height:6px;border-radius:50%;background:var(--texto-fraco);box-shadow:0 0 5px rgba(0,0,0,.5);flex:0 0 auto}
 .ponto-gesto.ligado{background:var(--verde);box-shadow:0 0 10px var(--verde);animation:pulso 1.5s infinite}
-.gestos-stats{display:grid;grid-template-columns:repeat(2,1fr);gap:6px 12px;padding:8px 0;border-top:1px solid var(--linha)}
-.gestos-stats div{display:flex;align-items:center;justify-content:space-between}
-.gestos-stats dt{font-size:8.5px;font-weight:700;color:var(--texto-fraco);letter-spacing:.05em}
-.gestos-stats dd{font-family:var(--mono);font-size:10px;color:var(--texto-forte)}
+.gestos-stats{display:grid;grid-template-columns:repeat(2,1fr);gap:4px 12px;padding:6px 0;border-top:1px solid var(--linha)}
+.gestos-stats div{display:flex;align-items:center;justify-content:space-between;min-width:0}
+.gestos-stats dt{font-size:8px;font-weight:700;color:var(--texto-fraco);letter-spacing:.05em}
+.gestos-stats dd{font-family:var(--mono);font-size:9.5px;color:var(--texto-forte)}
 .botao-gesto{
-  width:100%;height:32px;background:transparent;border:1px solid var(--linha-forte);
-  color:var(--texto);font-family:var(--ui);font-weight:700;font-size:10px;
+  width:100%;height:28px;background:transparent;border:1px solid var(--linha-forte);
+  color:var(--texto);font-family:var(--ui);font-weight:700;font-size:9.5px;
   letter-spacing:.14em;cursor:pointer;transition:all .2s;
 }
 .botao-gesto:hover{background:rgba(63,233,255,.06);color:var(--ciano);border-color:var(--ciano)}
@@ -359,9 +359,12 @@ button:focus-visible,input:focus-visible{outline:1px solid var(--ouro);outline-o
   .linha p{font-size:12px}
   .campo-linha{height:40px}
   .controles button{height:25px}
+  .gestos-preview{display:none}
+  .gestos-info{margin-top:0}
 }
 @media (max-height:660px){
   .bloco-clima{display:none}
+  .bloco-gestos{display:none}
   .dica{display:none}
 }
 
