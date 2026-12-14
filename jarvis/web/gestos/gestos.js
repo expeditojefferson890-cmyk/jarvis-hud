@@ -201,6 +201,17 @@ function atualizarPainel(resultado, agora) {
     window.zoomGesto = 1;
   }
 
+  // Punho para tudo: esconde o cursor e nao clica.
+  if (gesto === "punho") {
+    cursor.hidden = true;
+    pincaAnterior = false;
+    if (alvoAnterior) {
+      alvoAnterior.classList.remove("gesto-alvo");
+      alvoAnterior = null;
+    }
+    return;
+  }
+
   const posicao = atualizarCursor(maos[0], gesto);
   marcarAlvo(posicao.x, posicao.y);
 

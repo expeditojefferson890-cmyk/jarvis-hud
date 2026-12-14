@@ -10,3 +10,7 @@
 *.zip binary
 *.mp3 binary
 *.db binary
+*.wasm binary
+*.task binary
+*.gif binary
+*.png binary

@@ -102,6 +102,33 @@ class Checagens(BaseDoctor):
             d.checar_microfone(r"C:\ffmpeg.exe")
         self.assertEqual(d.FALHAS, [])
 
+    def test_gestos_presentes(self):
+        d.checar_gestos()
+        self.assertEqual(d.AVISOS, [])
+
+    def test_gestos_ausentes_viram_aviso(self):
+        with patch("doctor.os.path.isfile", return_value=False):
+            d.checar_gestos()
+        self.assertTrue(any("gestos" in aviso for aviso in d.AVISOS))
+
+    def test_camera_fora_do_windows_avisa(self):
+        with patch("doctor.os.name", "posix"):
+            d.checar_camera()
+        self.assertEqual(d.FALHAS, [])
+        self.assertTrue(any("camera" in aviso for aviso in d.AVISOS))
+
+    def test_camera_encontrada(self):
+        concluido = type("R", (), {"stdout": "USB2.0 HD UVC WebCam\n"})()
+        with patch("doctor.subprocess.run", return_value=concluido):
+            d.checar_camera()
+        self.assertEqual(d.AVISOS, [])
+
+    def test_camera_com_erro_nao_falha(self):
+        with patch("doctor.subprocess.run", side_effect=OSError("sem powershell")):
+            d.checar_camera()
+        self.assertEqual(d.FALHAS, [])
+        self.assertTrue(any("camera" in aviso for aviso in d.AVISOS))
+
 
 class Principal(BaseDoctor):
     def test_main_sem_falhas(self):
@@ -109,7 +136,9 @@ class Principal(BaseDoctor):
             "doctor.checar_ffmpeg", return_value=r"C:\ffmpeg.exe"
         ), patch("doctor.checar_credenciais"), patch("doctor.checar_porta"), patch(
             "doctor.checar_microfone"
-        ), patch("doctor.checar_gmail"), patch("sys.argv", ["doctor.py"]):
+        ), patch("doctor.checar_camera"), patch("doctor.checar_gestos"), patch(
+            "doctor.checar_gmail"
+        ), patch("sys.argv", ["doctor.py"]):
             self.assertEqual(d.main(), 0)
 
     def test_main_com_falha(self):
@@ -121,8 +150,10 @@ class Principal(BaseDoctor):
         ), patch("doctor.checar_ffmpeg", return_value=None), patch(
             "doctor.checar_credenciais"
         ), patch("doctor.checar_porta"), patch("doctor.checar_microfone"), patch(
-            "doctor.checar_gmail"
-        ), patch("sys.argv", ["doctor.py"]):
+            "doctor.checar_camera"
+        ), patch("doctor.checar_gestos"), patch("doctor.checar_gmail"), patch(
+            "sys.argv", ["doctor.py"]
+        ):
             self.assertEqual(d.main(), 1)
 
 

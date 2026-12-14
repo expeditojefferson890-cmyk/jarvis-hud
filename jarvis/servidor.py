@@ -519,6 +519,59 @@ def api_chat():
     return Response(gerar(), mimetype="application/x-ndjson")
 
 
+def aplicar_permissao_camera(core, permitidas, estado_allow):
+    """Liga o handler do WebView2 que libera camera e microfone para a HUD."""
+
+    def _permitir(sender, args):
+        try:
+            if args.PermissionKind in permitidas:
+                args.State = estado_allow
+        except Exception:
+            LOG.exception("Falha ao responder pedido de permissao da HUD")
+
+    core.PermissionRequested += _permitir
+    return _permitir
+
+
+def _enums_webview2():
+    """Importa os enums do WebView2 sob demanda; None quando nao ha suporte."""
+    try:
+        from Microsoft.Web.WebView2.Core import (
+            CoreWebView2PermissionKind,
+            CoreWebView2PermissionState,
+        )
+    except Exception as erro:
+        LOG.info("WebView2 sem suporte a permissao (%s); gestos ficam no navegador.", erro)
+        return None
+    return CoreWebView2PermissionKind, CoreWebView2PermissionState
+
+
+def habilitar_camera_webview(janela, espera=15.0):
+    """Espera o WebView2 ficar pronto e libera a camera so para a HUD local.
+
+    Sem esse handler o Chromium nega camera por padrao e os gestos so
+    funcionariam no navegador. Falhar aqui nunca derruba a HUD.
+    """
+    enums = _enums_webview2()
+    if enums is None:
+        return False
+    tipo_permissao, estado_permissao = enums
+    permitidas = (tipo_permissao.Camera, tipo_permissao.Microphone)
+    limite = time.time() + espera
+    while time.time() < limite:
+        try:
+            core = janela.gui.webview.CoreWebView2
+        except Exception:
+            core = None
+        if core is not None:
+            aplicar_permissao_camera(core, permitidas, estado_permissao.Allow)
+            LOG.info("Camera liberada para a HUD, senhor.")
+            return True
+        time.sleep(0.25)
+    LOG.warning("WebView2 nao ficou pronto a tempo; gestos ficam no navegador.")
+    return False
+
+
 def main():
     demo_mod.configurar_por_argumentos()
     if demo_mod.ativo:
@@ -557,4 +610,4 @@ def main():
         maximized=True,
     )
     estado_mod.definir_janela(janela)
-    webview.start()
+    webview.start(habilitar_camera_webview, janela)

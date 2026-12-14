@@ -32,8 +32,23 @@ hud_jarvis.py  ->  jarvis.servidor.main()
 | `jarvis/audio.py` | edge-tts, voz local, captura FFmpeg, wake word e barge-in. |
 | `jarvis/saude.py` | Diagnostico resumido para a HUD e para `/api/saude`. |
 | `jarvis/demo.py` | Modo demonstracao: respostas ficticias sem credenciais, rede ou microfone. |
-| `jarvis/servidor.py` | Rotas Flask, token local, janela nativa e ponto de entrada. |
+| `jarvis/servidor.py` | Rotas Flask, token local, permissao de camera do WebView2 e ponto de entrada. |
 | `jarvis/web/` | HTML, CSS e JavaScript da HUD. |
+| `jarvis/web/gestos/` | MediaPipe HandLandmarker local: modulo JS, WASM e modelo de maos. |
+
+## Gestos
+
+O controle por gestos e opcional e roda inteiramente no cliente:
+
+- `vision_bundle.mjs`, o WASM e `hand_landmarker.task` sao servidos pelo proprio
+  Flask em `/static/gestos/`; nenhum download externo em tempo de execucao.
+- `gestos.js` abre a camera apenas no botao, le os 21 pontos da mao, classifica
+  o gesto (_aberta_, _apontando_, _pinca_, _punho_) e move um cursor sobre a HUD.
+- O zoom de duas maos e publicado em `window.zoomGesto` e consumido pelo desenho
+  do reator em `app.js`.
+- Na janela nativa, `habilitar_camera_webview` registra `PermissionRequested` no
+  WebView2 e libera camera e microfone so para a HUD local. Sem esse handler o
+  Chromium nega a camera por padrao.
 
 ## Fluxo de uma pergunta
 
@@ -55,6 +70,8 @@ hud_jarvis.py  ->  jarvis.servidor.main()
   explicitas do Senhor e expiram em 90 segundos.
 - O servidor escuta apenas `127.0.0.1`; o token impede CSRF de outro site
   aberto na mesma maquina.
+- A camera dos gestos so abre por pedido explicito, processa o esqueleto da mao
+  localmente e nao grava video; nenhum quadro sai da maquina.
 
 ## Decisoes
 

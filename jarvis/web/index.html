@@ -42,8 +42,8 @@
     </div>
 
     <div class="topo-direita">
-      <div class="versao">v<span id="versao">1.1.0</span></div>
-      <div class="status" id="status">STANDBY</div>
+      <div class="versao">v<span id="versao">1.2.0</span></div>
+      <div class="status" id="status" role="status" aria-live="polite">STANDBY</div>
     </div>
   </header>
 
@@ -78,8 +78,7 @@
           <div class="metric">
             <div class="metric-topo"><span>CPU</span><b id="cpu_val">0%</b></div>
             <div class="bar"><i id="cpu_bar"></i></div>
-          </div>
-          <div class="metric">
+          </div>          <div class="metric">
             <div class="metric-topo"><span>MEMÓRIA RAM</span><b id="ram_val">0%</b></div>
             <div class="bar"><i id="ram_bar"></i></div>
           </div>
@@ -110,7 +109,7 @@
         <canvas id="reator"></canvas>
       </div>
       <div class="nucleo-base">
-        <div class="estado-grande" id="estado_texto">STANDBY</div>
+        <div class="estado-grande" id="estado_texto" aria-hidden="true">STANDBY</div>
         <div class="chips">
           <span data-estado="STANDBY">EM ESPERA</span>
           <span data-estado="OUVINDO">OUVINDO</span>
@@ -124,14 +123,14 @@
       <section class="card bloco-gestos" id="bloco_gestos">
         <div class="card-topo"><span class="rotulo">CONTROLE POR GESTOS</span><span class="indice">05</span></div>
         <div class="gestos-preview">
-          <video id="gestos_video" autoplay playsinline muted></video>
-          <canvas id="gestos_overlay"></canvas>
+          <video id="gestos_video" autoplay playsinline muted aria-label="Prévia da câmera dos gestos"></video>
+          <canvas id="gestos_overlay" aria-hidden="true"></canvas>
           <div id="gestos_aviso" class="aviso-gesto">CÂMERA DESLIGADA</div>
         </div>
         <div class="gestos-info">
           <div class="gestos-linha">
-            <span id="gestos_status">SISTEMA INATIVO</span>
-            <span class="ponto-gesto" id="gestos_ponto"></span>
+            <span id="gestos_status" role="status" aria-live="polite">SISTEMA INATIVO</span>
+            <span class="ponto-gesto" id="gestos_ponto" aria-hidden="true"></span>
           </div>
           <div class="gestos-stats">
             <div><dt>MÃOS</dt><dd id="gestos_maos">0</dd></div>
@@ -139,7 +138,7 @@
             <div><dt>CLIQUES</dt><dd id="gestos_cliques">0</dd></div>
             <div><dt>SISTEMA</dt><dd id="gestos_fps">0 fps</dd></div>
           </div>
-          <button type="button" id="gestos_botao" class="botao-gesto">ATIVAR CÂMERA</button>
+          <button type="button" id="gestos_botao" class="botao-gesto" aria-label="Ativar ou desligar a câmera dos gestos">ATIVAR CÂMERA</button>
         </div>
       </section>
 

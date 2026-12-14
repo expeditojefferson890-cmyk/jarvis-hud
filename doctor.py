@@ -12,6 +12,7 @@ import importlib
 import os
 import shutil
 import socket
+import subprocess
 import sys
 
 FALHAS = []
@@ -136,6 +137,52 @@ def checar_gmail(rede):
         marcar(False, f"conta do Gmail indisponivel: {erro}")
 
 
+def checar_gestos():
+    """Confirma que o modelo de maos e o WASM estao empacotados no projeto."""
+    pasta = os.path.join(
+        os.path.dirname(os.path.abspath(__file__)), "jarvis", "web", "gestos"
+    )
+    exigidos = (
+        "gestos.js",
+        "vision_bundle.mjs",
+        "hand_landmarker.task",
+        os.path.join("wasm", "vision_wasm_internal.js"),
+        os.path.join("wasm", "vision_wasm_internal.wasm"),
+    )
+    faltando = [nome for nome in exigidos if not os.path.isfile(os.path.join(pasta, nome))]
+    marcar(
+        not faltando,
+        "arquivos dos gestos"
+        + ("" if not faltando else f" ausentes: {', '.join(faltando)}"),
+        critico=False,
+    )
+
+
+def checar_camera():
+    """Lista a webcam no Windows sem abrir o dispositivo."""
+    if os.name != "nt":
+        marcar(False, "camera nao verificada fora do Windows", critico=False)
+        return
+    try:
+        resultado = subprocess.run(
+            [
+                "powershell",
+                "-NoProfile",
+                "-Command",
+                "Get-PnpDevice -Class Camera -Status OK | "
+                "Select-Object -First 1 -ExpandProperty FriendlyName",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=20,
+            creationflags=subprocess.CREATE_NO_WINDOW,
+        )
+        nome = (resultado.stdout or "").strip()
+        marcar(bool(nome), f"camera {nome or 'nao encontrada'}", critico=False)
+    except Exception as erro:
+        marcar(False, f"falha ao listar camera: {erro}", critico=False)
+
+
 def main():
     parser = argparse.ArgumentParser(description="Diagnostico do J.A.R.V.I.S.")
     parser.add_argument("--rede", action="store_true", help="testa a conta do Gmail")
@@ -153,6 +200,8 @@ def main():
     checar_credenciais()
     checar_porta()
     checar_microfone(ffmpeg)
+    checar_camera()
+    checar_gestos()
     checar_gmail(argumentos.rede)
 
     print()

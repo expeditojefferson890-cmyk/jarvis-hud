@@ -257,6 +257,32 @@ def comando_com_jarvis(texto):
     return comando.strip(" ,.;:!?-")
 
 
+def pontuar_wake_word(predicao):
+    """Extrai a pontuacao de 'hey_jarvis' tolerando saida vazia ou estranha."""
+    try:
+        return float((predicao or {}).get("hey_jarvis", 0) or 0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def prever_wake_word(oww, audio):
+    """Roda o openWakeWord em versoes com e sem patience/threshold."""
+    try:
+        predicao = oww.predict(
+            normalizar_pico(audio),
+            patience={"hey_jarvis": 3},
+            threshold={"hey_jarvis": LIMIAR_WAKE},
+        )
+    except TypeError:
+        try:
+            predicao = oww.predict(normalizar_pico(audio))
+        except Exception:
+            predicao = {}
+    except Exception:
+        predicao = {}
+    return pontuar_wake_word(predicao)
+
+
 def ler_bloco_ouvidor(stream, tamanho):
     """Le exatamente um bloco de audio; sinaliza quando o FFmpeg morre."""
     dados = bytearray()
@@ -467,17 +493,7 @@ def ouvir_local_loop():
                     frames_fala = 0
                     ativou = True
             else:
-                try:
-                    predicao = oww.predict(
-                        normalizar_pico(audio),
-                        patience={"hey_jarvis": 3},
-                        threshold={"hey_jarvis": LIMIAR_WAKE},
-                    )
-                except TypeError:
-                    predicao = oww.predict(normalizar_pico(audio))
-                except Exception:
-                    predicao = {}
-                score = float(predicao.get("hey_jarvis", 0) or 0)
+                score = prever_wake_word(oww, audio)
                 if score >= LIMIAR_WAKE:
                     ativou = True
 

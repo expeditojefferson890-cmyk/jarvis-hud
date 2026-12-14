@@ -3,6 +3,32 @@
 Todas as mudancas relevantes do J.A.R.V.I.S. ficam registradas aqui.
 O formato segue, de forma simplificada, o Keep a Changelog.
 
+## [1.2.0] - 2026-12-14
+
+### Adicionado
+
+- **Controle por gestos** na HUD: o MediaPipe HandLandmarker roda no próprio
+  navegador, sem enviar vídeo para fora e sem gravar nada. Mão aberta move o
+  cursor, pinça clica, punho encerra e duas mãos dão zoom no reator. A câmera
+  só abre no botão **ATIVAR CÂMERA** e é liberada ao desligar.
+- Cartão *CONTROLE POR GESTOS* com prévia da câmera, esqueleto da mão, gesto
+  atual, cliques e taxa de quadros.
+- Permissão de câmera tratada no WebView2 da janela nativa (`PermissionRequested`),
+  para os gestos funcionarem fora do navegador. Se o WebView2 não suportar, a HUD
+  segue normal e avisa.
+- Núcleo do reator reage à fala: partículas expandem e o centro pulsa no estado
+  `FALANDO`, com zoom aplicado por gesto.
+- `doctor.py` e a suíte agora verificam os arquivos dos gestos.
+- Testes do ouvido local: caminhos de dependência ausente, FFmpeg e microfone
+  ausentes, falha do openWakeWord, parada do worker de TTS e pontuação da wake
+  word. Cobertura do projeto sobe de 82% para 86%; `audio.py` de 47% para 61%.
+
+### Alterado
+
+- Versão do projeto para 1.2.0.
+- `README.md` documenta os gestos, a privacidade da câmera e atualiza os números
+  de testes e cobertura.
+
 ## [1.1.0] - 2026-12-12
 
 ### Adicionado

@@ -10,6 +10,7 @@ microfone e comandos locais. As ameacas relevantes sao:
    modelo a executar acoes.
 3. **Vazamento de credenciais** por Git, log, copia de arquivo ou terminal.
 4. **Acao destrutiva** por engano ou por voz ambigua.
+5. **Camera capturada sem consentimento** pelos gestos.
 
 ## Controles implementados
 
@@ -28,6 +29,10 @@ microfone e comandos locais. As ameacas relevantes sao:
   um teste automatizado garante que os segredos nao entram no `.zip`.
 - `pip-audit` roda no CI e localmente; a suite atual nao tem vulnerabilidades
   conhecidas nas dependencias fixadas.
+- A camera dos gestos so abre quando o Senhor clica em **ATIVAR CÂMERA** e e
+  liberada ao desligar. O modelo roda local (WASM), nenhum quadro e transmitido
+  nem gravado, e o WebView2 so recebe permissao de camera/microfone para a HUD
+  em `127.0.0.1`.
 
 ## Riscos residuais
 

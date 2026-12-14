@@ -1,11 +1,21 @@
 [project]
 name = "jarvis-hud"
-version = "1.1.0"
+version = "1.2.0"
 description = "Assistente pessoal J.A.R.V.I.S. com HUD, voz, e-mails e ferramentas locais."
 readme = "README.md"
 requires-python = ">=3.11"
 authors = [{ name = "Senhor" }]
 license = { text = "MIT" }
+keywords = ["assistente", "jarvis", "hud", "voz", "gmail", "local"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Operating System :: Microsoft :: Windows",
+    "License :: OSI Approved :: MIT License",
+    "Environment :: Win32 (MS Windows)",
+    "Topic :: Desktop Environment",
+]
 
 [tool.ruff]
 line-length = 110
