@@ -4,8 +4,8 @@
 
 **Assistente pessoal local com voz, HUD reativa e ferramentas reais: Gmail, notícias e um agente de código.**
 
-![Testes](https://img.shields.io/badge/testes-372%20passando-brightgreen)
-![Cobertura](https://img.shields.io/badge/cobertura-86%25-brightgreen)
+![Testes](https://img.shields.io/badge/testes-376%20passando-brightgreen)
+![Cobertura](https://img.shields.io/badge/cobertura-87%25-brightgreen)
 ![Python](https://img.shields.io/badge/python-3.12-blue)
 ![Plataforma](https://img.shields.io/badge/plataforma-Windows-0078D6)
 ![Licenca](https://img.shields.io/badge/licenca-MIT-yellow)
@@ -26,7 +26,7 @@ A HUD também aceita a mão como controle, com a câmera processada localmente: 
 | --- | --- |
 | Mão aberta ou indicador | move o cursor dourado pela tela |
 | Pinça (polegar + indicador) | clique no elemento sob o cursor |
-| Punho | encerra o gesto imediatamente |
+| Punho | pausa o controle: esconde o cursor e não clica |
 | Duas mãos, afastando ou aproximando | zoom no reator |
 
 O botão **ATIVAR CÂMERA** fica no cartão *CONTROLE POR GESTOS*, na coluna direita. Se a câmera não existir ou a permissão for negada, a HUD avisa e continua funcionando normalmente. A permissão do WebView2 é liberada pela própria HUD apenas para o endereço local; no navegador, o pedido aparece uma vez.
@@ -39,7 +39,7 @@ Para usar a mão no computador inteiro — mesmo com o JARVIS minimizado — ins
 pip install -r requirements-gestos.txt
 ```
 
-O controle global roda em processo separado, lê a webcam localmente com o mesmo modelo `hand_landmarker.task` e move o mouse do Windows por `ctypes`: mão aberta ou indicador movem, pinça clica e punho pausa. **Ctrl+Alt+Q** encerra o controle a qualquer momento; fechar a HUD também encerra o processo. A câmera é exclusiva: ligar o controle global desliga a prévia da HUD e vice-versa.
+O controle global roda em processo separado, lê a webcam localmente com o mesmo modelo `hand_landmarker.task` e move o mouse do Windows por `ctypes`: mão aberta ou indicador movem, pinça clica e punho pausa. Prefere o backend Media Foundation (MSMF) da webcam, que aqui rende cerca de 30 quadros por segundo, e funciona em todos os monitores (área virtual do Windows). **Ctrl+Alt+Q** encerra o controle a qualquer momento; fechar a HUD também encerra o processo, por segurança — minimizar não encerra. A câmera é exclusiva: ligar o controle global desliga a prévia da HUD e vice-versa, e o aplicativo Câmera do Windows não consegue usá-la enquanto o controle estiver ligado.
 
 Se o Windows bloquear o clique onde o cursor está, a pausa é o punho. Para evitar cliques acidentais, o punho tem prioridade sobre a pinça, a pinça precisa ficar firme por três quadros seguidos, o primeiro segundo de mão detectada é ignorado para cliques e o gesto neutro não move o cursor. A câmera só é aberta quando o controle global é iniciado explicitamente, nenhum quadro é gravado e nada sai da máquina.
 
@@ -108,9 +108,9 @@ Detalhes e riscos residuais em [SECURITY.md](SECURITY.md).
 ## Qualidade
 
 ```powershell
-python -m unittest discover -s tests -v      # 372 testes
+python -m unittest discover -s tests -v      # 376 testes
 python -m coverage run --source=jarvis -m unittest discover -s tests
-python -m coverage report                    # 86%
+python -m coverage report                    # 87%
 python -m ruff check .                       # lint e imports
 python -m pip_audit -r requirements.txt --progress-spinner off
 python doctor.py                             # diagnóstico do ambiente

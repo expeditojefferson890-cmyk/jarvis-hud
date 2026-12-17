@@ -126,6 +126,16 @@ class Mapeamento(unittest.TestCase):
         self.assertEqual(g.mapear_para_tela(0.0, 1.0, 1000, 500), (0, 499))
         self.assertEqual(g.mapear_para_tela(1.0, 0.0, 1000, 500), (999, 0))
 
+    def test_origem_negativa_para_monitor_a_esquerda(self):
+        self.assertEqual(
+            g.mapear_para_tela(0.12, 0.10, 3840, 1080, origem_x=-1920, origem_y=0),
+            (-1920, 0),
+        )
+        self.assertEqual(
+            g.mapear_para_tela(0.88, 0.90, 3840, 1080, origem_x=-1920, origem_y=0),
+            (1919, 1079),
+        )
+
 
 class MouseFalso:
     def __init__(self):
@@ -236,6 +246,17 @@ class Controlador(unittest.TestCase):
         x, y = self.mouse.movimentos[0]
         self.assertLessEqual(x, 1999)
         self.assertLessEqual(y, 999)
+
+    def test_origem_do_monitor_desloca_o_cursor(self):
+        controle = g.ControladorGesto(
+            self.mouse, 1920, 1080, atraso_clique=0.0, origem_x=-1920
+        )
+        controle.processar(_mao("aberta"), agora=1.0)
+        x, y = self.mouse.movimentos[0]
+        self.assertLess(x, 0)
+        self.assertGreaterEqual(x, -1920)
+        self.assertGreaterEqual(y, 0)
+        self.assertLessEqual(y, 1079)
 
 
 class AtalhoEParada(unittest.TestCase):
@@ -415,7 +436,7 @@ class MouseWindowsBasico(unittest.TestCase):
         mouse = g.MouseWindows.__new__(g.MouseWindows)
         self.chamadas = []
         mouse._user32 = types.SimpleNamespace(
-            GetSystemMetrics=lambda indice: metrics[indice],
+            GetSystemMetrics=lambda indice: metrics[indice] if indice < len(metrics) else 0,
             SetCursorPos=lambda x, y: self.chamadas.append(("mover", x, y)),
             mouse_event=lambda *args: self.chamadas.append(("mouse",) + args),
         )
@@ -424,6 +445,7 @@ class MouseWindowsBasico(unittest.TestCase):
     def test_tamanho_mover_e_clicar(self):
         mouse = self._mouse([1920, 1080])
         self.assertEqual(mouse.tamanho_tela(), (1920, 1080))
+        self.assertEqual(mouse.area_tela(), (0, 0, 1920, 1080))
         mouse.mover(10.7, 20.2)
         with patch("jarvis.gestos_globais.time.sleep") as dormir:
             mouse.clicar()
@@ -436,6 +458,12 @@ class MouseWindowsBasico(unittest.TestCase):
         mouse = self._mouse([0, 0])
         with self.assertRaises(RuntimeError):
             mouse.tamanho_tela()
+
+    def test_area_abrange_todos_os_monitores(self):
+        metrics = [1920, 1080] + [0] * 74 + [-1920, 0, 3840, 1080]
+        mouse = self._mouse(metrics)
+        self.assertEqual(mouse.area_tela(), (-1920, 0, 3840, 1080))
+        self.assertEqual(mouse.tamanho_tela(), (3840, 1080))
 
     def test_preparar_dpi_fora_do_windows(self):
         with patch("jarvis.gestos_globais.os.name", "posix"):
@@ -538,6 +566,42 @@ class DetectorECamera(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 g.abrir_camera(0, tentativas=1)
 
+    def test_abrir_camera_prefere_msmf(self):
+        chamadas = []
+
+        class Captura:
+            def __init__(self, aberta):
+                self.aberta = aberta
+                self.released = False
+                self.props = {}
+
+            def isOpened(self):
+                return self.aberta
+
+            def release(self):
+                self.released = True
+
+            def set(self, chave, valor):
+                self.props[chave] = valor
+
+        abertas = [Captura(False), Captura(True)]
+
+        class Cv2:
+            CAP_MSMF = 1400
+            CAP_DSHOW = 700
+            CAP_PROP_FRAME_WIDTH = 3
+            CAP_PROP_FRAME_HEIGHT = 4
+
+            def VideoCapture(self, indice, backend=0):
+                chamadas.append((indice, backend))
+                return abertas[len(chamadas) - 1]
+
+        with patch.dict(sys.modules, {"cv2": Cv2()}):
+            captura = g.abrir_camera(0, tentativas=1)
+        self.assertTrue(captura.aberta)
+        self.assertTrue(abertas[0].released)
+        self.assertEqual(chamadas, [(0, 1400), (0, 700)])
+
     def test_abrir_camera_tenta_de_novo_quando_ocupada(self):
         chamadas = []
 
@@ -583,6 +647,9 @@ class Execucao(unittest.TestCase):
         def __init__(self):
             self._user32 = object()
             self.movimentos = []
+
+        def area_tela(self):
+            return 0, 0, 1920, 1080
 
         def tamanho_tela(self):
             return 1920, 1080

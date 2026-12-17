@@ -26,11 +26,16 @@ O formato segue, de forma simplificada, o Keep a Changelog.
   depois de três quadros seguidos, há um segundo de carência ao mostrar a mão
   e o gesto neutro não move mais o cursor. A câmera tenta abrir de novo por
   alguns segundos quando outro programa acabou de liberá-la.
+- **Controle global mais rápido e em vários monitores**: a webcam é aberta pelo
+  backend Media Foundation (MSMF), que leva o laço de ~14 para ~30 quadros por
+  segundo, com queda para DirectShow se precisar; o cursor passa a percorrer a
+  área virtual inteira (incluindo monitores à esquerda/acima, com coordenadas
+  negativas), não só a tela primária.
 
 ### Alterado
 
 - Versão do projeto para 1.3.0; captura da HUD atualizada com o novo botão.
-- Testes sobem de 294 para 372, com cobertura de 86% mantida.
+- Testes sobem de 294 para 376, e a cobertura do projeto de 86% para 87%.
 
 ## [1.2.0] - 2026-12-14
 

@@ -53,10 +53,11 @@ O controle por gestos e opcional e roda inteiramente no cliente:
 - O **controle global** sobe em processo proprio pelo botao *NOTEBOOK* (rota
   `POST /api/gestos_globais`, protegida pelo token local). O servidor guarda o
   PID e o log em `logs/gestos_globais.log`, e `atexit` encerra o filho quando a
-  HUD fecha. O processo usa OpenCV + HandLandmarker Python com o mesmo modelo
-  `.task`, move o cursor via `SetCursorPos`, clica via `mouse_event` e para com
-  `Ctrl+Alt+Q`. A camera e exclusiva: a HUD desliga a previa antes de ligar o
-  controle global e vice-versa.
+  HUD fecha. O processo usa OpenCV (backend MSMF, com DirectShow como reserva)
+  + HandLandmarker Python com o mesmo modelo `.task`, move o cursor via
+  `SetCursorPos` pela area virtual de todos os monitores, clica via
+  `mouse_event` e para com `Ctrl+Alt+Q`. A camera e exclusiva: a HUD desliga a
+  previa antes de ligar o controle global e vice-versa.
 
 ## Ouvido
 

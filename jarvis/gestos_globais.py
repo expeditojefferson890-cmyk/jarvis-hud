@@ -35,6 +35,11 @@ VK_CONTROL = 0x11
 VK_ALT = 0x12
 VK_Q = 0x51
 
+SM_XVIRTUALSCREEN = 76
+SM_YVIRTUALSCREEN = 77
+SM_CXVIRTUALSCREEN = 78
+SM_CYVIRTUALSCREEN = 79
+
 
 def _coordenadas(ponto):
     if hasattr(ponto, "x"):
@@ -109,15 +114,24 @@ def suavizar(atual, alvo, fator=SUAVIZACAO):
     )
 
 
-def mapear_para_tela(nx, ny, largura, altura, zona_x=ZONA_X, zona_y=ZONA_Y):
-    """Mapeia a zona ativa da camera para a tela inteira, com bordas seguras."""
+def mapear_para_tela(
+    nx, ny, largura, altura, zona_x=ZONA_X, zona_y=ZONA_Y, origem_x=0, origem_y=0
+):
+    """Mapeia a zona ativa da camera para a area de tela, com bordas seguras.
+
+    origem_x/origem_y deslocam o resultado para a tela virtual inteira, que
+    comeca em coordenadas negativas quando ha um monitor a esquerda.
+    """
     largura = max(1, int(largura))
     altura = max(1, int(altura))
     fx = (float(nx) - zona_x[0]) / max(0.001, zona_x[1] - zona_x[0])
     fy = (float(ny) - zona_y[0]) / max(0.001, zona_y[1] - zona_y[0])
     fx = min(1.0, max(0.0, fx))
     fy = min(1.0, max(0.0, fy))
-    return round(fx * (largura - 1)), round(fy * (altura - 1))
+    return (
+        int(origem_x) + round(fx * (largura - 1)),
+        int(origem_y) + round(fy * (altura - 1)),
+    )
 
 
 class ControladorGesto:
@@ -131,10 +145,14 @@ class ControladorGesto:
         suavizacao=SUAVIZACAO,
         intervalo_clique=INTERVALO_CLIQUE,
         atraso_clique=ATRASO_CLIQUE,
+        origem_x=0,
+        origem_y=0,
     ):
         self.mouse = mouse
         self.largura = largura
         self.altura = altura
+        self.origem_x = origem_x
+        self.origem_y = origem_y
         self.suavizacao = suavizacao
         self.intervalo_clique = intervalo_clique
         self.atraso_clique = atraso_clique
@@ -171,7 +189,14 @@ class ControladorGesto:
             self.suave = alvo
         else:
             self.suave = suavizar(self.suave, alvo, self.suavizacao)
-        x, y = mapear_para_tela(self.suave[0], self.suave[1], self.largura, self.altura)
+        x, y = mapear_para_tela(
+            self.suave[0],
+            self.suave[1],
+            self.largura,
+            self.altura,
+            origem_x=self.origem_x,
+            origem_y=self.origem_y,
+        )
         self.mouse.mover(x, y)
 
         # A pinca so clica depois de alguns quadros seguidos: um fechamento
@@ -224,11 +249,24 @@ class MouseWindows:
 
         self._user32 = ctypes.windll.user32
 
-    def tamanho_tela(self):
-        largura = int(self._user32.GetSystemMetrics(0))
-        altura = int(self._user32.GetSystemMetrics(1))
+    def area_tela(self):
+        """Retorna (esquerda, topo, largura, altura) de todos os monitores."""
+        medir = self._user32.GetSystemMetrics
+        esquerda = int(medir(SM_XVIRTUALSCREEN))
+        topo = int(medir(SM_YVIRTUALSCREEN))
+        largura = int(medir(SM_CXVIRTUALSCREEN))
+        altura = int(medir(SM_CYVIRTUALSCREEN))
+        if largura <= 0 or altura <= 0:
+            esquerda = 0
+            topo = 0
+            largura = int(medir(0))
+            altura = int(medir(1))
         if largura <= 0 or altura <= 0:
             raise RuntimeError("Nao consegui ler o tamanho da tela.")
+        return esquerda, topo, largura, altura
+
+    def tamanho_tela(self):
+        _, _, largura, altura = self.area_tela()
         return largura, altura
 
     def mover(self, x, y):
@@ -287,12 +325,21 @@ def abrir_camera(indice=0, tentativas=4, pausa=0.4):
     """Abre a webcam, tentando de novo enquanto outro programa a libera."""
     import cv2
 
-    backend = getattr(cv2, "CAP_DSHOW", 0)
+    # Media Foundation (CAP_MSMF) le a 30 fps nesta camera; o DirectShow cai
+    # para cerca de 15 fps. Tentamos na ordem e ficamos no que abrir.
+    backends = []
+    for nome in ("CAP_MSMF", "CAP_DSHOW"):
+        backend = getattr(cv2, nome, 0)
+        if backend:
+            backends.append(backend)
     total = max(1, int(tentativas))
     for tentativa in range(total):
-        capturas = [cv2.VideoCapture(indice, backend)] if backend else []
-        capturas.append(cv2.VideoCapture(indice))
-        for captura in capturas:
+        for backend in backends + [None]:
+            captura = (
+                cv2.VideoCapture(indice, backend)
+                if backend is not None
+                else cv2.VideoCapture(indice)
+            )
             if captura.isOpened():
                 captura.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
                 captura.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
@@ -321,8 +368,10 @@ def executar(camera=0, sem_clique=False, janela=False, pai_pid=0):
         ) from erro
 
     mouse = MouseWindows()
-    largura, altura = mouse.tamanho_tela()
-    controle = ControladorGesto(mouse, largura, altura)
+    esquerda, topo, largura, altura = mouse.area_tela()
+    controle = ControladorGesto(
+        mouse, largura, altura, origem_x=esquerda, origem_y=topo
+    )
     detector = criar_detector()
     captura = abrir_camera(camera)
     user32 = mouse._user32
