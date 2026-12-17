@@ -51,6 +51,17 @@ fila_tts = queue.Queue()
 tts_estados = {}
 
 
+PISO_SILENCIO_RMS = 25.0
+RMS_ALVO_WAKE = 3200.0
+GANHO_MAXIMO_WAKE = 6.0
+RMS_ALVO_WHISPER = 0.10
+PISO_FALA_WHISPER = 0.0015
+CORTE_PASSA_ALTA = 70.0
+FATOR_LIMIAR_RUIDO = 3.0
+FATOR_LIMIAR_INTERRUPCAO = 5.0
+RUIDO_MAXIMO = 5000.0
+
+
 trava_tts = threading.Lock()
 
 
@@ -190,6 +201,8 @@ def falar_local(texto, nome=None):
 mic_diagnostico = {
     "dispositivo": None,
     "nivel": 0.0,
+    "ruido": 0.0,
+    "limiar": 0.0,
     "ultimo_sinal": time.time(),
     "ativo": False,
 }
@@ -207,8 +220,11 @@ def encontrar_ffmpeg_hud():
     return None
 
 
-def encontrar_microfone_hud(ffmpeg):
-    """Lista os dispositivos DirectShow e prefere o grupo de microfones Realtek."""
+def encontrar_microfone_hud(ffmpeg, preferido=None):
+    """Lista os dispositivos DirectShow e prefere o grupo de microfones Realtek.
+
+    JARVIS_MIC (ou o argumento preferido) forca um aparelho pelo trecho do nome.
+    """
     if not ffmpeg:
         return None
     try:
@@ -229,6 +245,19 @@ def encontrar_microfone_hud(ffmpeg):
     nomes = re.findall(r'"([^"]+)"\s*\(audio\)', texto)
     if not nomes:
         return None
+    escolha_forcada = (preferido or os.environ.get("JARVIS_MIC", "")).strip()
+    if escolha_forcada:
+        for nome in nomes:
+            if escolha_forcada.lower() in nome.lower():
+                print(
+                    f"[Ouvido] Microfone escolhido por JARVIS_MIC: '{nome}'",
+                    flush=True,
+                )
+                return nome
+        print(
+            f"[Ouvido] JARVIS_MIC='{escolha_forcada}' nao encontrado; escolhendo automaticamente.",
+            flush=True,
+        )
     bloqueados = ("alto-falante", "speaker", "output", "headphone", "saída", "saida")
 
     def pontuar(nome):
@@ -294,23 +323,125 @@ def ler_bloco_ouvidor(stream, tamanho):
     return bytes(dados)
 
 
-def normalizar_pico(audio):
-    """Ganho suave no bloco, como no voz.py, para a wake word nao sofrer com volume baixo."""
-    pico = float(np.max(np.abs(audio.astype(np.int32))))
-    if pico == 0:
-        return audio
-    fator = min(30000.0 / pico, 3.0)
-    return np.clip(audio.astype(np.float32) * fator, -32768, 32767).astype(np.int16)
+def normalizar_pico(
+    audio,
+    ganho_maximo=GANHO_MAXIMO_WAKE,
+    rms_alvo=RMS_ALVO_WAKE,
+    piso=PISO_SILENCIO_RMS,
+):
+    """Ganho adaptativo por RMS para a wake word, sem amplificar silencio.
+
+    Remove o deslocamento DC, limita o ganho pelo pico e so amplifica: fala
+    alta nao e atenuada nem estourada. Blocos abaixo do piso ficam como estao.
+    """
+    dados = np.asarray(audio, dtype=np.float32)
+    if dados.size == 0:
+        return dados.astype(np.int16)
+    dados = dados - float(np.mean(dados))
+    pico = float(np.max(np.abs(dados)))
+    if pico <= 0.0:
+        return np.zeros(dados.shape, dtype=np.int16)
+    rms = float(np.sqrt(np.mean(dados ** 2)))
+    if rms < piso:
+        return np.clip(np.rint(dados), -32768, 32767).astype(np.int16)
+    ganho = min(rms_alvo / rms, (0.92 * 32767.0) / pico, float(ganho_maximo))
+    ganho = max(1.0, ganho)
+    return np.clip(np.rint(dados * ganho), -32768, 32767).astype(np.int16)
+
+
+class FiltroPassaAlta:
+    """Passa-alta de primeira ordem para tirar zumbido e ruido de baixa frequencia."""
+
+    def __init__(self, taxa=TAXA_OUVIDO, corte=CORTE_PASSA_ALTA):
+        dt = 1.0 / float(taxa)
+        rc = 1.0 / (2.0 * np.pi * float(corte))
+        self.alpha = rc / (rc + dt)
+        self.x_anterior = 0.0
+        self.y_anterior = 0.0
+
+    def reset(self):
+        self.x_anterior = 0.0
+        self.y_anterior = 0.0
+
+    def processar(self, audio):
+        dados = np.asarray(audio, dtype=np.float32)
+        if dados.size == 0:
+            return dados.astype(np.int16)
+        saida = np.empty(dados.shape, dtype=np.float32)
+        alpha = self.alpha
+        x_ant = self.x_anterior
+        y_ant = self.y_anterior
+        for indice, amostra in enumerate(dados):
+            saida[indice] = alpha * (y_ant + amostra - x_ant)
+            x_ant = float(amostra)
+            y_ant = float(saida[indice])
+        self.x_anterior = x_ant
+        self.y_anterior = y_ant
+        return np.clip(np.rint(saida), -32768, 32767).astype(np.int16)
+
+
+def atualizar_ruido(ruido, rms, suavizacao=0.05, teto=RUIDO_MAXIMO):
+    """Media movel do ruido de fundo (so deve ser chamada em blocos sem fala)."""
+    rms = max(0.0, float(rms))
+    if ruido is None:
+        return min(rms, teto)
+    atual = (1.0 - suavizacao) * float(ruido) + suavizacao * rms
+    return min(teto, max(0.0, atual))
+
+
+def limiar_fala_adaptativo(
+    ruido,
+    base=LIMIAR_FALA,
+    fator=FATOR_LIMIAR_RUIDO,
+    maximo=RUIDO_MAXIMO,
+):
+    """Sobe o limiar quando ha ruido de fundo, sem nunca ficar abaixo do base."""
+    valor = max(float(base), float(ruido) * float(fator))
+    return min(float(maximo), valor)
+
+
+def limiar_interrupcao_adaptativo(
+    ruido,
+    base=LIMIAR_INTERRUPCAO,
+    fator=FATOR_LIMIAR_INTERRUPCAO,
+    maximo=20000.0,
+):
+    valor = max(float(base), float(ruido) * float(fator))
+    return min(float(maximo), valor)
+
+
+def normalizar_fala(
+    fala,
+    rms_alvo=RMS_ALVO_WHISPER,
+    ganho_maximo=4.0,
+):
+    """Normaliza a frase em float para o Whisper, removendo DC e limitando o pico."""
+    dados = np.asarray(fala, dtype=np.float32).reshape(-1)
+    if dados.size == 0:
+        return dados
+    dados = dados - float(np.mean(dados))
+    pico = float(np.max(np.abs(dados)))
+    if pico <= 0.0:
+        return dados
+    rms = float(np.sqrt(np.mean(dados ** 2)))
+    if rms <= 0.0:
+        return dados
+    ganho = min(rms_alvo / rms, 0.95 / pico, float(ganho_maximo))
+    return np.clip(dados * ganho, -1.0, 1.0).astype(np.float32)
 
 
 def transcrever_frase(modelo, pedacos):
     """faster-whisper em portugues, com normalizacao e sem alucinar silencio."""
+    if not pedacos:
+        return ""
     fala = np.concatenate(pedacos).astype(np.float32) / 32768.0
     if fala.size == 0:
         return ""
-    pico = float(np.max(np.abs(fala)))
-    if pico > 0.01:
-        fala = np.clip(fala * min(0.9 / pico, 3.0), -1.0, 1.0)
+    fala = fala - float(np.mean(fala))
+    rms = float(np.sqrt(np.mean(fala ** 2)))
+    if rms < PISO_FALA_WHISPER:
+        return ""
+    fala = normalizar_fala(fala)
     try:
         inicio = time.time()
         segmentos, _ = modelo.transcribe(
@@ -319,6 +450,7 @@ def transcrever_frase(modelo, pedacos):
             initial_prompt=PROMPT_PT,
             beam_size=1,
             no_speech_threshold=0.6,
+            condition_on_previous_text=False,
         )
         texto = " ".join(s.text for s in segmentos).strip()
         print(f"[Ouvido] transcricao em {time.time() - inicio:.2f}s", flush=True)
@@ -390,6 +522,8 @@ def ouvir_local_loop():
     inicio_frase = 0.0
     frames_fala = 0
     frames_interrupcao = 0
+    filtro = FiltroPassaAlta()
+    ruido = LIMIAR_FALA / 3.0
 
     try:
         while True:
@@ -415,12 +549,19 @@ def ouvir_local_loop():
                 pre_buffer.clear()
                 capturando = False
                 pedacos = []
+                filtro.reset()
+                ruido = LIMIAR_FALA / 3.0
                 continue
 
-            audio = np.frombuffer(bloco, dtype="<i2").astype(np.int16)
+            bruto = np.frombuffer(bloco, dtype="<i2").astype(np.int16)
+            audio = filtro.processar(bruto)
             rms = float(np.sqrt(np.mean(audio.astype(np.float64) ** 2)))
+            limiar_fala = limiar_fala_adaptativo(ruido)
+            limiar_interrupcao = limiar_interrupcao_adaptativo(ruido)
             mic_diagnostico["nivel"] = rms
-            if rms > LIMIAR_FALA / 2:
+            mic_diagnostico["ruido"] = round(ruido, 1)
+            mic_diagnostico["limiar"] = round(limiar_fala, 1)
+            if rms > limiar_fala / 2:
                 mic_diagnostico["ultimo_sinal"] = time.time()
 
             # MIC desligado pela interface: so descarta o audio.
@@ -430,13 +571,17 @@ def ouvir_local_loop():
                 pedacos = []
                 continue
 
+            # Sem fala capturada, o piso de ruido acompanha o ambiente.
+            if not capturando and rms < limiar_fala:
+                ruido = atualizar_ruido(ruido, rms)
+
             # --- Jarvis falando: barge-in (falar por cima interrompe a voz) ---
             if ouvido_ocupado.is_set():
                 pre_buffer.append(audio.copy())
                 if time.time() - inicio_fala[0] < 1.2:
                     frames_interrupcao = 0
                     continue
-                if rms > LIMIAR_INTERRUPCAO:
+                if rms > limiar_interrupcao:
                     frames_interrupcao += 1
                 else:
                     frames_interrupcao = 0
@@ -454,7 +599,7 @@ def ouvir_local_loop():
             # --- Capturando uma frase ja ativada ---
             if capturando:
                 pedacos.append(audio.copy())
-                if rms > LIMIAR_FALA / 2:
+                if rms > limiar_fala * 0.55:
                     silencio = 0.0
                 else:
                     silencio += BLOCO_OUVIDO / TAXA_OUVIDO
@@ -485,7 +630,7 @@ def ouvir_local_loop():
             pre_buffer.append(audio.copy())
             ativou = False
             if modo_continuo.is_set():
-                if rms > LIMIAR_FALA:
+                if rms > limiar_fala:
                     frames_fala += 1
                 else:
                     frames_fala = 0

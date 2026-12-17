@@ -21,6 +21,7 @@ const campoGesto = document.getElementById("gestos_gesto");
 const campoCliques = document.getElementById("gestos_cliques");
 const campoFps = document.getElementById("gestos_fps");
 const botao = document.getElementById("gestos_botao");
+const botaoGlobal = document.getElementById("gestos_globais_botao");
 const cursor = document.getElementById("cursor_gesto");
 const ponto = document.getElementById("gestos_ponto");
 
@@ -40,6 +41,8 @@ let inicioFps = 0;
 let fps = 0;
 let suave = { x: 0.5, y: 0.5 };
 let temMao = false;
+let globalAtivo = false;
+let alterandoGlobal = false;
 
 function distancia(a, b) {
   return Math.hypot(a.x - b.x, a.y - b.y);
@@ -271,8 +274,76 @@ async function carregarModelo() {
   return promessaModelo;
 }
 
+function pintarBotaoGlobal(erro) {
+  if (!botaoGlobal) return;
+  botaoGlobal.textContent = globalAtivo ? "NOTEBOOK: LIGADO" : "NOTEBOOK: DESLIGADO";
+  botaoGlobal.classList.toggle("ligado", globalAtivo);
+  botaoGlobal.setAttribute("aria-pressed", globalAtivo ? "true" : "false");
+  botaoGlobal.title =
+    erro ||
+    (globalAtivo
+      ? "Controle global ligado: pinça clica, punho pausa. Pare com Ctrl+Alt+Q ou clique aqui."
+      : "Controla o mouse do notebook pela câmera, mesmo com o JARVIS minimizado.");
+}
+
+function avisarGlobal(texto) {
+  if (typeof window.logar === "function") {
+    window.logar("Gestos globais: " + texto);
+  }
+  console.warn("Gestos globais:", texto);
+}
+
+async function atualizarGlobais() {
+  if (!botaoGlobal || alterandoGlobal) return;
+  try {
+    const r = await fetch("/api/gestos_globais");
+    if (!r.ok) return;
+    const d = await r.json();
+    globalAtivo = !!d.ativo;
+    pintarBotaoGlobal();
+  } catch (erro) {}
+}
+
+async function definirGlobais(ativoDesejado) {
+  if (!botaoGlobal || alterandoGlobal) return false;
+  alterandoGlobal = true;
+  botaoGlobal.disabled = true;
+  try {
+    const r = await fetch("/api/gestos_globais", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ativo: ativoDesejado }),
+    });
+    const d = await r.json();
+    globalAtivo = !!d.ativo;
+    pintarBotaoGlobal(d.erro);
+    if (d.erro) {
+      avisarGlobal(d.erro);
+    } else {
+      avisarGlobal(globalAtivo ? "controle do notebook ligado" : "controle do notebook desligado");
+    }
+    return !d.erro;
+  } catch (erro) {
+    avisarGlobal("falha ao falar com o servidor");
+    return false;
+  } finally {
+    alterandoGlobal = false;
+    if (botaoGlobal) botaoGlobal.disabled = false;
+  }
+}
+
+async function alternarGlobais() {
+  if (!globalAtivo) {
+    if (ativo) parar();
+    await definirGlobais(true);
+  } else {
+    await definirGlobais(false);
+  }
+}
+
 async function iniciar() {
   if (ativo) return;
+  if (globalAtivo) await definirGlobais(false);
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
     aviso.hidden = false;
     aviso.textContent = "ESTA JANELA NÃO LIBEROU A CÂMERA · ABRA A HUD NO EDGE";
@@ -353,6 +424,13 @@ if (botao) {
   });
 }
 
+if (botaoGlobal) {
+  botaoGlobal.addEventListener("click", alternarGlobais);
+  pintarBotaoGlobal();
+  atualizarGlobais();
+  setInterval(atualizarGlobais, 2500);
+}
+
 video.addEventListener("loadedmetadata", tamanhoOverlay);
 window.addEventListener("beforeunload", parar);
 
@@ -366,6 +444,7 @@ window.JarvisGestos = {
     fps,
     cliques: totalCliques,
     zoom: window.zoomGesto || 1,
+    global: globalAtivo,
   }),
   parar,
 };

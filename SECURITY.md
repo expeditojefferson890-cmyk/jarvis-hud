@@ -11,6 +11,7 @@ microfone e comandos locais. As ameacas relevantes sao:
 3. **Vazamento de credenciais** por Git, log, copia de arquivo ou terminal.
 4. **Acao destrutiva** por engano ou por voz ambigua.
 5. **Camera capturada sem consentimento** pelos gestos.
+6. **Clique involuntario** do controle global de gestos em outro aplicativo.
 
 ## Controles implementados
 
@@ -33,6 +34,11 @@ microfone e comandos locais. As ameacas relevantes sao:
   liberada ao desligar. O modelo roda local (WASM), nenhum quadro e transmitido
   nem gravado, e o WebView2 so recebe permissao de camera/microfone para a HUD
   em `127.0.0.1`.
+- O controle global de gestos so sobe por `POST /api/gestos_globais` com o token
+  local ou por comando explicito `python -m jarvis.gestos_globais`, em processo
+  separado e sem rede. Ele encerra ao fechar a HUD, pelo atalho **Ctrl+Alt+Q** ou
+  pelo proprio botao. O punho pausa movimento e clique; ainda assim, o clique
+  ocorre onde o cursor estiver, entao use o atalho de parada antes de sair.
 
 ## Riscos residuais
 
@@ -50,7 +56,8 @@ microfone e comandos locais. As ameacas relevantes sao:
 - Revisar pedidos de voz que envolvam apagar, mover, enviar ou editar.
 - Manter o Windows, o Python e as dependencias atualizados.
 - Rodar `python doctor.py` depois de mudar de maquina ou de microfone.
-- Rodar `python -m pip_audit -r requirements.txt --progress-spinner off` de vez
+- Rodar `python -m pip_audit -r requirements.txt --progress-spinner off` e
+  `python -m pip_audit -r requirements-gestos.txt --progress-spinner off` de vez
   em quando e depois de instalar algo novo.
 - Fazer backup do projeto com `python backup.py` e guardar os segredos em cofre
   ou pacote protegido por senha, separado do codigo.

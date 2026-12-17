@@ -38,7 +38,9 @@ o README não ficar com imagem quebrada; a sua gravação tende a ficar melhor.
 3. Pergunte **"quem é você"** e mostre a resposta em streaming.
 4. Peça **"leia meus e-mails"** e mostre a resposta fictícia.
 5. Se quiser, ligue **ATIVAR CÂMERA** e mova a mão: o cursor dourado e o
-   reator com zoom aparecem sem revelar e-mail nem chave.
+   reator com zoom aparecem sem revelar e-mail nem chave. O botão
+   **NOTEBOOK** controla o mouse fora da HUD, mas na gravação prefira a prévia
+   interna para não capturar o cursor do sistema fora da janela.
 6. Termine no painel de sistemas, com o selo de demonstração visível.
 
 > Na gravação dos gestos, use luz de frente e mantenha a mão a uns 60 cm da

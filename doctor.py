@@ -65,6 +65,18 @@ def checar_pacotes():
         except Exception as erro:
             marcar(False, f"pacote {nome} ausente ({erro}); o ouvido nao funciona", critico=False)
 
+    for modulo, nome in (("mediapipe", "mediapipe"), ("cv2", "opencv-contrib-python")):
+        try:
+            importlib.import_module(modulo)
+            marcar(True, f"pacote {nome} (gestos globais)")
+        except Exception as erro:
+            marcar(
+                False,
+                f"pacote {nome} ausente ({erro}); gestos globais indisponiveis "
+                "(pip install -r requirements-gestos.txt)",
+                critico=False,
+            )
+
 
 def checar_ffmpeg():
     caminho = shutil.which("ffmpeg")

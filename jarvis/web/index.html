@@ -42,7 +42,7 @@
     </div>
 
     <div class="topo-direita">
-      <div class="versao">v<span id="versao">1.2.0</span></div>
+      <div class="versao">v<span id="versao">1.3.0</span></div>
       <div class="status" id="status" role="status" aria-live="polite">STANDBY</div>
     </div>
   </header>
@@ -138,7 +138,10 @@
             <div><dt>CLIQUES</dt><dd id="gestos_cliques">0</dd></div>
             <div><dt>SISTEMA</dt><dd id="gestos_fps">0 fps</dd></div>
           </div>
-          <button type="button" id="gestos_botao" class="botao-gesto" aria-label="Ativar ou desligar a câmera dos gestos">ATIVAR CÂMERA</button>
+          <div class="gestos-botoes">
+            <button type="button" id="gestos_botao" class="botao-gesto" aria-label="Ativar ou desligar a câmera dos gestos">ATIVAR CÂMERA</button>
+            <button type="button" id="gestos_globais_botao" class="botao-gesto botao-global" aria-label="Ligar ou desligar o controle do mouse do notebook pelos gestos" aria-pressed="false">NOTEBOOK: DESLIGADO</button>
+          </div>
         </div>
       </section>
 

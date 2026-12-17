@@ -4,7 +4,7 @@
 
 **Assistente pessoal local com voz, HUD reativa e ferramentas reais: Gmail, notícias e um agente de código.**
 
-![Testes](https://img.shields.io/badge/testes-289%20passando-brightgreen)
+![Testes](https://img.shields.io/badge/testes-366%20passando-brightgreen)
 ![Cobertura](https://img.shields.io/badge/cobertura-86%25-brightgreen)
 ![Python](https://img.shields.io/badge/python-3.12-blue)
 ![Plataforma](https://img.shields.io/badge/plataforma-Windows-0078D6)
@@ -30,6 +30,22 @@ A HUD também aceita a mão como controle, com a câmera processada localmente: 
 | Duas mãos, afastando ou aproximando | zoom no reator |
 
 O botão **ATIVAR CÂMERA** fica no cartão *CONTROLE POR GESTOS*, na coluna direita. Se a câmera não existir ou a permissão for negada, a HUD avisa e continua funcionando normalmente. A permissão do WebView2 é liberada pela própria HUD apenas para o endereço local; no navegador, o pedido aparece uma vez.
+
+### Controle global do notebook
+
+Para usar a mão no computador inteiro — mesmo com o JARVIS minimizado — instale o extra opcional e clique em **NOTEBOOK: DESLIGADO** no mesmo cartão:
+
+```powershell
+pip install -r requirements-gestos.txt
+```
+
+O controle global roda em processo separado, lê a webcam localmente com o mesmo modelo `hand_landmarker.task` e move o mouse do Windows por `ctypes`: mão aberta ou indicador movem, pinça clica e punho pausa. **Ctrl+Alt+Q** encerra o controle a qualquer momento; fechar a HUD também encerra o processo. A câmera é exclusiva: ligar o controle global desliga a prévia da HUD e vice-versa.
+
+Se o Windows bloquear o clique onde o cursor está, a pausa é o punho. A câmera só é aberta quando o controle global é iniciado explicitamente, nenhum quadro é gravado e nada sai da máquina.
+
+## Ouvido e microfone
+
+O ouvido local (FFmpeg + openWakeWord + faster-whisper) foi endurecido para microfones ruins e ambientes barulhentos: filtro passa-alta de 70 Hz contra zumbido, ganho automático por RMS com teto de pico (sem amplificar silêncio), piso de ruído adaptativo para os limiares de fala e barge-in, e normalização da frase antes do Whisper. Para forçar um microfone específico, defina `JARVIS_MIC` com um trecho do nome do aparelho, por exemplo `JARVIS_MIC=USB`.
 
 ## Demonstração em vinte segundos
 
@@ -57,10 +73,11 @@ flowchart LR
     HUD --> A[Áudio: edge-tts, SAPI, wake word e Whisper]
     A --> U
     HUD --> G2[Gestos: MediaPipe local, câmera opcional]
+    HUD --> GG[Gestos globais: processo separado no Windows]
     HUD --> S[(SQLite: histórico)]
 ```
 
-O pacote `jarvis/` separa responsabilidades: `servidor` (rotas e janela), `cerebro` (modelos e streaming), `ferramentas` (ações e trava de confirmação), `audio` (voz e ouvido), `memoria` (histórico), `saude` (diagnóstico), `texto` (normalização) e `web` (interface e gestos). O ponto de entrada, `hud_jarvis.py`, tem seis linhas.
+O pacote `jarvis/` separa responsabilidades: `servidor` (rotas e janela), `cerebro` (modelos e streaming), `ferramentas` (ações e trava de confirmação), `audio` (voz e ouvido), `gestos_globais` (mouse do notebook por gestos), `memoria` (histórico), `saude` (diagnóstico), `texto` (normalização) e `web` (interface e gestos). O ponto de entrada, `hud_jarvis.py`, tem seis linhas.
 
 ## Decisões de engenharia
 
@@ -72,6 +89,7 @@ O pacote `jarvis/` separa responsabilidades: `servidor` (rotas e janela), `cereb
 | **Streaming por frase** com fila de TTS | A fala começa antes da resposta terminar; latência percebida cai | Fila e concorrência a mais para gerenciar |
 | **Servidor só em 127.0.0.1 com token por execução** | Impede que outro site local chame a HUD por CSRF | Não funciona em rede, por escolha |
 | **Gestos processados no cliente, câmera opcional** | Vídeo nunca sai da máquina; o botão liga e desliga o dispositivo | Modelo WASM ocupa espaço no repositório |
+| **Controle global em processo separado** | Continua funcionando com a HUD minimizada e fecha junto com a HUD | Dependência opcional pesada (MediaPipe/OpenCV) e câmera exclusiva |
 | **Testes fora da HUD**, com rede e hardware simulados | CI confiável e rápido; o que depende de máquina fica no `doctor.py` | Cobertura do áudio real é menor que a do núcleo |
 
 ## Segurança
@@ -82,6 +100,7 @@ O pacote `jarvis/` separa responsabilidades: `servidor` (rotas e janela), `cereb
 - Trava de duas confirmações com expiração de 90 segundos e cancelamento explícito.
 - Conteúdo de e-mail, notícia e página tratado como dado, nunca como instrução.
 - Câmera dos gestos só abre sob pedido explícito, processa localmente e não grava vídeo.
+- Controle global só sobe por rota autenticada pelo token local (ou comando explícito), encerra com a HUD e tem atalho de parada **Ctrl+Alt+Q**.
 - Dependências auditadas com `pip-audit` no CI.
 
 Detalhes e riscos residuais em [SECURITY.md](SECURITY.md).
@@ -89,7 +108,7 @@ Detalhes e riscos residuais em [SECURITY.md](SECURITY.md).
 ## Qualidade
 
 ```powershell
-python -m unittest discover -s tests -v      # 289 testes
+python -m unittest discover -s tests -v      # 366 testes
 python -m coverage run --source=jarvis -m unittest discover -s tests
 python -m coverage report                    # 86%
 python -m ruff check .                       # lint e imports
@@ -102,10 +121,11 @@ O GitHub Actions roda lint, pyflakes, auditoria de dependências, testes e cober
 ## Como rodar de verdade
 
 1. Instale as dependências: `pip install -r requirements.txt`.
-2. Copie `env.exemplo` para `meu_projeto_ia 02\.env` e preencha as chaves.
-3. Autorize o Gmail uma vez: `python "meu_projeto_ia 02/autorizar_gmail.py"`.
-4. Confira o ambiente: `python doctor.py`.
-5. Abra a HUD: `python hud_jarvis.py`.
+2. Para o controle global por gestos: `pip install -r requirements-gestos.txt`.
+3. Copie `env.exemplo` para `meu_projeto_ia 02\.env` e preencha as chaves.
+4. Autorize o Gmail uma vez: `python "meu_projeto_ia 02/autorizar_gmail.py"`.
+5. Confira o ambiente: `python doctor.py`.
+6. Abra a HUD: `python hud_jarvis.py`.
 
 O FFmpeg não é pacote Python: instale com `winget install Gyan.FFmpeg`.
 
@@ -113,9 +133,11 @@ O FFmpeg não é pacote Python: instale com `winget install Gyan.FFmpeg`.
 
 ```text
 jarvis/              pacote principal (servidor, cérebro, áudio, ferramentas, web e gestos)
+jarvis/gestos_globais.py  controle global do mouse por gestos (processo separado)
 tests/               testes automatizados
 meu_projeto_ia 02/   Gmail por OAuth2 e scripts de e-mail
 docs/                imagens e guia de gravação
+requirements-gestos.txt  dependências opcionais dos gestos globais
 hud_jarvis.py        ponto de entrada da HUD
 doctor.py            diagnóstico de ambiente
 backup.py            backup seguro, sem segredos
@@ -129,6 +151,7 @@ tarefas.ps1          atalho de lint, testes e cobertura
 - Segredos ficam em texto puro no disco; recomenda-se ACL restrita e cofre separado.
 - A validação de voz de ponta a ponta depende do microfone da máquina, por isso fica no `doctor.py` e não no CI.
 - Os gestos dependem de webcam, iluminação razoável e da permissão de câmera do Windows; o caminho feliz é validar com `python hud_jarvis.py` na janela nativa.
+- O controle global por gestos exige Windows e o extra `requirements-gestos.txt`; a precisão varia com luz, distância e webcam, e o clique acontece onde o cursor estiver (use o punho para pausar).
 - Sem instalador assinado nem empacotamento: roda a partir do código.
 
 ## Licença

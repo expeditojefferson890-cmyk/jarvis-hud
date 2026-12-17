@@ -1,9 +1,12 @@
 """Servidor Flask/Waitress, rotas da HUD e ponto de entrada."""
 import atexit
+import importlib.util
 import json
 import os
 import queue
 import socket
+import subprocess
+import sys
 import threading
 import time
 import urllib.request
@@ -210,6 +213,147 @@ def api_ouvido_ocupado():
 def api_ouvido_livre():
     ouvido_ocupado.clear()
     return jsonify(ok=True)
+
+
+_gestos_globais = {"processo": None, "log": None}
+_trava_gestos_globais = threading.Lock()
+
+
+def gestos_globais_dependencias():
+    """Lista o que falta para o controle global de gestos funcionar."""
+    faltando = []
+    if importlib.util.find_spec("mediapipe") is None:
+        faltando.append("mediapipe")
+    if importlib.util.find_spec("cv2") is None:
+        faltando.append("opencv-contrib-python")
+    modelo = os.path.join(
+        os.path.dirname(os.path.abspath(__file__)),
+        "web",
+        "gestos",
+        "hand_landmarker.task",
+    )
+    if not os.path.isfile(modelo):
+        faltando.append("hand_landmarker.task")
+    return faltando
+
+
+def _fechar_log_gestos():
+    log = _gestos_globais.get("log")
+    if log is not None:
+        try:
+            log.close()
+        except Exception:
+            pass
+        _gestos_globais["log"] = None
+
+
+def gestos_globais_status():
+    with _trava_gestos_globais:
+        processo = _gestos_globais["processo"]
+        if processo is not None and processo.poll() is None:
+            return {"ativo": True, "pid": processo.pid, "erro": None}
+        if processo is not None:
+            _gestos_globais["processo"] = None
+            _fechar_log_gestos()
+        return {"ativo": False, "pid": None, "erro": None}
+
+
+def iniciar_gestos_globais(espera=1.0):
+    """Sobe o controle global em processo proprio, com log em logs/."""
+    with _trava_gestos_globais:
+        atual = _gestos_globais["processo"]
+        if atual is not None and atual.poll() is None:
+            return {"ativo": True, "pid": atual.pid, "erro": None}
+        _gestos_globais["processo"] = None
+        _fechar_log_gestos()
+        faltando = gestos_globais_dependencias()
+        if faltando:
+            return {
+                "ativo": False,
+                "pid": None,
+                "erro": "Instale para gestos globais: pip install -r requirements-gestos.txt (falta: "
+                + ", ".join(faltando)
+                + ")",
+            }
+        pasta_logs = os.path.join(PASTA_BASE, "logs")
+        os.makedirs(pasta_logs, exist_ok=True)
+        log = open(
+            os.path.join(pasta_logs, "gestos_globais.log"),
+            "a",
+            encoding="utf-8",
+        )
+        comando = [
+            sys.executable,
+            "-m",
+            "jarvis.gestos_globais",
+            "--pai-pid",
+            str(os.getpid()),
+        ]
+        try:
+            processo = subprocess.Popen(
+                comando,
+                cwd=PASTA_BASE,
+                stdout=log,
+                stderr=subprocess.STDOUT,
+                creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
+            )
+        except Exception as erro:
+            log.close()
+            return {"ativo": False, "pid": None, "erro": f"Falha ao iniciar controle global: {erro}"}
+        _gestos_globais["processo"] = processo
+        _gestos_globais["log"] = log
+
+    limite = time.time() + espera
+    while time.time() < limite:
+        if processo.poll() is not None:
+            codigo = processo.poll()
+            with _trava_gestos_globais:
+                if _gestos_globais["processo"] is processo:
+                    _gestos_globais["processo"] = None
+                    _fechar_log_gestos()
+            return {
+                "ativo": False,
+                "pid": None,
+                "erro": f"Controle global encerrou ao iniciar (codigo {codigo}).",
+            }
+        time.sleep(0.1)
+    return {"ativo": True, "pid": processo.pid, "erro": None}
+
+
+def parar_gestos_globais(espera=3.0):
+    with _trava_gestos_globais:
+        processo = _gestos_globais["processo"]
+        if processo is None or processo.poll() is not None:
+            _gestos_globais["processo"] = None
+            _fechar_log_gestos()
+            return {"ativo": False, "pid": None, "erro": None}
+    try:
+        processo.terminate()
+        processo.wait(timeout=espera)
+    except Exception:
+        try:
+            processo.kill()
+            processo.wait(timeout=1.0)
+        except Exception:
+            pass
+    with _trava_gestos_globais:
+        if _gestos_globais["processo"] is processo:
+            _gestos_globais["processo"] = None
+            _fechar_log_gestos()
+    return {"ativo": False, "pid": None, "erro": None}
+
+
+@app.route("/api/gestos_globais")
+def api_gestos_globais_status():
+    return jsonify(gestos_globais_status())
+
+
+@app.route("/api/gestos_globais", methods=["POST"])
+def api_gestos_globais():
+    dados = request.get_json(silent=True) or {}
+    if bool(dados.get("ativo", True)):
+        return jsonify(iniciar_gestos_globais())
+    return jsonify(parar_gestos_globais())
 
 
 @app.route("/api/escuta", methods=["POST"])
@@ -574,6 +718,7 @@ def habilitar_camera_webview(janela, espera=15.0):
 
 def main():
     demo_mod.configurar_por_argumentos()
+    atexit.register(parar_gestos_globais)
     if demo_mod.ativo:
         LOG.info("MODO DEMONSTRACAO ativo: sem credenciais, sem rede e sem microfone.")
         print("[HUD] Modo demonstracao ativo.", flush=True)

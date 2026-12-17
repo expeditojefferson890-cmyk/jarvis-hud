@@ -1,0 +1,4 @@
+# Controle global do mouse por gestos (opcional, usado pelo botao NOTEBOOK da HUD)
+# O mediapipe ja traz o opencv-contrib-python como dependencia; fixamos os dois.
+mediapipe==1.4.0
+opencv-contrib-python==5.1.0.95

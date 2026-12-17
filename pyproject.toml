@@ -1,6 +1,6 @@
 [project]
 name = "jarvis-hud"
-version = "1.2.0"
+version = "1.3.0"
 description = "Assistente pessoal J.A.R.V.I.S. com HUD, voz, e-mails e ferramentas locais."
 readme = "README.md"
 requires-python = ">=3.11"

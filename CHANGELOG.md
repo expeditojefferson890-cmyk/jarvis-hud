@@ -3,6 +3,30 @@
 Todas as mudancas relevantes do J.A.R.V.I.S. ficam registradas aqui.
 O formato segue, de forma simplificada, o Keep a Changelog.
 
+## [1.3.0] - 2026-12-17
+
+### Adicionado
+
+- **Controle global do notebook por gestos**: novo módulo `jarvis/gestos_globais.py`
+  roda em processo separado e continua funcionando com a HUD minimizada. Mão
+  aberta/indicador movem o mouse do Windows, pinça clica e punho pausa; **Ctrl+Alt+Q**
+  ou fechar a HUD encerram. Usa o mesmo `hand_landmarker.task`, OpenCV e MediaPipe
+  em Python, com DPI awareness e log em `logs/gestos_globais.log`.
+- Botão **NOTEBOOK: DESLIGADO/LIGADO** no cartão de gestos, com rota autenticada
+  `GET/POST /api/gestos_globais`; a câmera é exclusiva entre a prévia da HUD e o
+  controle global.
+- `requirements-gestos.txt` com as versões fixadas de MediaPipe e OpenCV;
+  `doctor.py` verifica os pacotes opcionais dos gestos globais.
+- **Ouvido mais robusto**: filtro passa-alta de 70 Hz contra zumbido, ganho
+  automático por RMS com teto de pico (sem amplificar silêncio), piso de ruído
+  adaptativo para fala e barge-in, e normalização por RMS da frase antes do
+  Whisper. `JARVIS_MIC` permite forçar um microfone pelo nome.
+
+### Alterado
+
+- Versão do projeto para 1.3.0; captura da HUD atualizada com o novo botão.
+- Testes sobem de 294 para 366, com cobertura de 86% mantida.
+
 ## [1.2.0] - 2026-12-14
 
 ### Adicionado

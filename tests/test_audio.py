@@ -63,11 +63,104 @@ class NormalizacaoDePico(unittest.TestCase):
 
     def test_volume_baixo_recebe_ganho(self):
         resultado = a.normalizar_pico(np.array([100, -100], dtype=np.int16))
-        self.assertEqual(resultado.tolist(), [300, -300])
+        self.assertEqual(resultado.tolist(), [600, -600])
 
     def test_volume_alto_nao_estoura(self):
         resultado = a.normalizar_pico(np.array([20000, -20000], dtype=np.int16))
-        self.assertEqual(int(resultado.max()), 30000)
+        self.assertEqual(int(resultado.max()), 20000)
+
+    def test_offset_dc_e_removido(self):
+        resultado = a.normalizar_pico(np.full(8, 1000, dtype=np.int16))
+        self.assertTrue(np.all(resultado == 0))
+
+    def test_ruido_abaixo_do_piso_nao_e_amplificado(self):
+        entrada = np.array([10, -10], dtype=np.int16)
+        resultado = a.normalizar_pico(entrada)
+        self.assertEqual(resultado.tolist(), [10, -10])
+
+    def test_bloco_vazio(self):
+        resultado = a.normalizar_pico(np.array([], dtype=np.int16))
+        self.assertEqual(resultado.size, 0)
+
+
+class FiltroPassaAlta(unittest.TestCase):
+    def test_remove_componente_continua(self):
+        filtro = a.FiltroPassaAlta()
+        bloco = np.full(1600, 2000, dtype=np.int16)
+        saida = filtro.processar(bloco)
+        self.assertLess(abs(int(saida[-1])), 5)
+
+    def test_preserva_fala_em_frequencia_media(self):
+        filtro = a.FiltroPassaAlta()
+        t = np.arange(1600) / a.TAXA_OUVIDO
+        sinal = np.rint(5000 * np.sin(2 * np.pi * 1000 * t)).astype(np.int16)
+        saida = filtro.processar(sinal)
+        rms_saida = float(np.sqrt(np.mean(saida[800:].astype(np.float64) ** 2)))
+        self.assertGreater(rms_saida, 5000 / np.sqrt(2) * 0.85)
+
+    def test_reset_limpa_estado(self):
+        filtro = a.FiltroPassaAlta()
+        filtro.processar(np.full(16, 3000, dtype=np.int16))
+        filtro.reset()
+        self.assertEqual(filtro.processar(np.zeros(4, dtype=np.int16)).tolist(), [0, 0, 0, 0])
+
+    def test_bloco_vazio(self):
+        filtro = a.FiltroPassaAlta()
+        self.assertEqual(filtro.processar(np.array([], dtype=np.int16)).size, 0)
+
+
+class RuidoELimiares(unittest.TestCase):
+    def test_ruido_inicial(self):
+        self.assertEqual(a.atualizar_ruido(None, 120.0), 120.0)
+        self.assertEqual(a.atualizar_ruido(None, 99999.0), a.RUIDO_MAXIMO)
+
+    def test_ruido_media_movel(self):
+        self.assertAlmostEqual(a.atualizar_ruido(100.0, 200.0, suavizacao=0.5), 150.0)
+
+    def test_ruido_negativo_vira_zero(self):
+        self.assertEqual(a.atualizar_ruido(10.0, -50.0, suavizacao=1.0), 0.0)
+
+    def test_limiar_fala_nunca_abaixo_do_base(self):
+        self.assertEqual(a.limiar_fala_adaptativo(50.0), a.LIMIAR_FALA)
+
+    def test_limiar_fala_sobe_com_ruido(self):
+        self.assertEqual(a.limiar_fala_adaptativo(500.0), 1500.0)
+
+    def test_limiar_fala_respeita_teto(self):
+        self.assertEqual(a.limiar_fala_adaptativo(99999.0), a.RUIDO_MAXIMO)
+
+    def test_limiar_interrupcao(self):
+        self.assertEqual(a.limiar_interrupcao_adaptativo(400.0), a.LIMIAR_INTERRUPCAO)
+        self.assertEqual(a.limiar_interrupcao_adaptativo(2000.0), 10000.0)
+        self.assertEqual(a.limiar_interrupcao_adaptativo(99999.0), 20000.0)
+
+
+class NormalizacaoDaFala(unittest.TestCase):
+    def test_vazio_retorna_vazio(self):
+        self.assertEqual(a.normalizar_fala(np.array([], dtype=np.float32)).size, 0)
+
+    def test_silencio_absoluto_nao_muda(self):
+        zeros = np.zeros(10, dtype=np.float32)
+        self.assertTrue(np.all(a.normalizar_fala(zeros) == 0))
+
+    def test_fala_baixa_chega_ao_alvo(self):
+        t = np.arange(1600) / 16000
+        sinal = (0.04 * np.sin(2 * np.pi * 300 * t)).astype(np.float32)
+        saida = a.normalizar_fala(sinal)
+        rms = float(np.sqrt(np.mean(saida ** 2)))
+        self.assertAlmostEqual(rms, a.RMS_ALVO_WHISPER, places=2)
+
+    def test_fala_alta_e_limitada_pelo_pico(self):
+        t = np.arange(1600) / 16000
+        sinal = np.sin(2 * np.pi * 300 * t).astype(np.float32)
+        saida = a.normalizar_fala(sinal)
+        self.assertLessEqual(float(np.max(np.abs(saida))), 0.95)
+        self.assertLessEqual(float(np.sqrt(np.mean(saida ** 2))), 0.95)
+
+    def test_ganho_maximo_respeitado(self):
+        sinal = np.array([0.001, -0.001] * 50, dtype=np.float32)
+        saida = a.normalizar_fala(sinal, ganho_maximo=2.0)
+        self.assertLessEqual(float(np.max(np.abs(saida))), 0.0021)
 
 
 class Transcricao(unittest.TestCase):
@@ -89,7 +182,20 @@ class Transcricao(unittest.TestCase):
             raise RuntimeError("falhou")
 
         modelo = types.SimpleNamespace(transcribe=explodir)
-        self.assertEqual(a.transcrever_frase(modelo, [np.array([1], dtype=np.int16)]), "")
+        pedaco = np.array([1000, -1000], dtype=np.int16)
+        self.assertEqual(a.transcrever_frase(modelo, [pedaco]), "")
+
+    def test_ruido_abaixo_do_piso_nao_chama_whisper(self):
+        chamadas = []
+
+        def transcrever(*args, **kwargs):
+            chamadas.append(1)
+            return [], None
+
+        modelo = types.SimpleNamespace(transcribe=transcrever)
+        pedaco = np.array([10, -10] * 8, dtype=np.int16)
+        self.assertEqual(a.transcrever_frase(modelo, [pedaco]), "")
+        self.assertEqual(chamadas, [])
 
 
 class Microfone(unittest.TestCase):
@@ -115,6 +221,25 @@ class Microfone(unittest.TestCase):
     def test_ffmpeg_falha_retorna_none(self):
         with patch("jarvis.audio.subprocess.run", side_effect=OSError("sem ffmpeg")):
             self.assertIsNone(a.encontrar_microfone_hud("ffmpeg"))
+
+    def test_variavel_jarvis_mic_forca_dispositivo(self):
+        saida = (
+            '[dshow @ 1] "Grupo de Microfones (Realtek(R) Audio)" (audio)\n'
+            '[dshow @ 1] "Microfone USB" (audio)\n'
+        )
+        concluido = types.SimpleNamespace(stderr=saida, stdout="")
+        with patch("jarvis.audio.subprocess.run", return_value=concluido), patch.dict(
+            os.environ, {"JARVIS_MIC": "USB"}
+        ):
+            escolhido = a.encontrar_microfone_hud("ffmpeg")
+        self.assertEqual(escolhido, "Microfone USB")
+
+    def test_escolha_forcada_inexistente_cai_no_automatico(self):
+        saida = '[dshow @ 1] "Grupo de Microfones (Realtek(R) Audio)" (audio)\n'
+        concluido = types.SimpleNamespace(stderr=saida, stdout="")
+        with patch("jarvis.audio.subprocess.run", return_value=concluido):
+            escolhido = a.encontrar_microfone_hud("ffmpeg", preferido="Inexistente")
+        self.assertIn("Microfones", escolhido)
 
 
 class FfmpegNoSistema(unittest.TestCase):

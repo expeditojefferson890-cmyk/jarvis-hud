@@ -131,6 +131,12 @@ class ArquivosDosGestos(unittest.TestCase):
         self.assertEqual(resposta.status_code, 200)
         self.assertEqual(resposta.headers.get("Content-Type"), "application/wasm")
 
+    def test_hud_tem_botao_do_controle_global(self):
+        cliente = servidor.app.test_client()
+        corpo = cliente.get("/").data.decode("utf-8")
+        self.assertIn("gestos_globais_botao", corpo)
+        self.assertIn("NOTEBOOK: DESLIGADO", corpo)
+
 
 if __name__ == "__main__":
     unittest.main()

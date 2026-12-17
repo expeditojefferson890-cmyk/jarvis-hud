@@ -29,7 +29,8 @@ hud_jarvis.py  ->  jarvis.servidor.main()
 | `jarvis/memoria.py` | Historico em SQLite, cache de respostas e audio em cache. |
 | `jarvis/ferramentas.py` | Noticias, e-mails, OpenCode e trava de dupla confirmacao. |
 | `jarvis/cerebro.py` | Gemini, Groq, OpenRouter, prompts e streaming NDJSON. |
-| `jarvis/audio.py` | edge-tts, voz local, captura FFmpeg, wake word e barge-in. |
+| `jarvis/audio.py` | edge-tts, voz local, captura FFmpeg, filtro/AGC/VAD adaptativo, wake word e barge-in. |
+| `jarvis/gestos_globais.py` | Processo separado que controla o mouse do Windows por gestos (MediaPipe/OpenCV). |
 | `jarvis/saude.py` | Diagnostico resumido para a HUD e para `/api/saude`. |
 | `jarvis/demo.py` | Modo demonstracao: respostas ficticias sem credenciais, rede ou microfone. |
 | `jarvis/servidor.py` | Rotas Flask, token local, permissao de camera do WebView2 e ponto de entrada. |
@@ -49,6 +50,22 @@ O controle por gestos e opcional e roda inteiramente no cliente:
 - Na janela nativa, `habilitar_camera_webview` registra `PermissionRequested` no
   WebView2 e libera camera e microfone so para a HUD local. Sem esse handler o
   Chromium nega a camera por padrao.
+- O **controle global** sobe em processo proprio pelo botao *NOTEBOOK* (rota
+  `POST /api/gestos_globais`, protegida pelo token local). O servidor guarda o
+  PID e o log em `logs/gestos_globais.log`, e `atexit` encerra o filho quando a
+  HUD fecha. O processo usa OpenCV + HandLandmarker Python com o mesmo modelo
+  `.task`, move o cursor via `SetCursorPos`, clica via `mouse_event` e para com
+  `Ctrl+Alt+Q`. A camera e exclusiva: a HUD desliga a previa antes de ligar o
+  controle global e vice-versa.
+
+## Ouvido
+
+O laco em `audio.py` passa cada bloco do FFmpeg por um passa-alta de 70 Hz,
+calcula o RMS e adapta o piso de ruido com media movel apenas em blocos sem
+fala. O limiar de fala sobe com o ruido (nunca abaixo do base) e o de barge-in
+acompanha o mesmo piso. A wake word recebe ganho adaptativo por RMS limitado
+pelo pico; o Whisper recebe a frase normalizada e ignora silencio abaixo do
+piso para nao alucinar. `JARVIS_MIC` forca o aparelho pelo trecho do nome.
 
 ## Fluxo de uma pergunta
 
