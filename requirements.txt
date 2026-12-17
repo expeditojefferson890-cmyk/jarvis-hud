@@ -11,7 +11,7 @@ numpy==2.4.6
 faster-whisper==1.2.1
 openwakeword==0.6.0
 onnxruntime==1.32.0
-huggingface-hub==2.5.0
+huggingface-hub==2.7.0
 groq==1.7.0
 google-auth==2.63.1
 google-auth-oauthlib==1.5.0
