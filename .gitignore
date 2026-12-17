@@ -36,3 +36,9 @@ htmlcov/
 
 # Arquivo morto (versoes antigas)
 legado/
+credentials.json 
+token.json 
+.env
+credentials.json 
+token.json 
+.env
