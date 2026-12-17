@@ -74,6 +74,11 @@ class Classificacao(unittest.TestCase):
     def test_punho(self):
         self.assertEqual(g.classificar(_mao("punho")), "punho")
 
+    def test_punho_com_polegar_perto_do_indicador_continua_punho(self):
+        pontos = _mao("punho")
+        pontos[4] = (0.44, 0.56)
+        self.assertEqual(g.classificar(pontos), "punho")
+
     def test_apontando(self):
         self.assertEqual(g.classificar(_mao("apontando")), "apontando")
 
@@ -137,7 +142,19 @@ class MouseFalso:
 class Controlador(unittest.TestCase):
     def setUp(self):
         self.mouse = MouseFalso()
-        self.controle = g.ControladorGesto(self.mouse, 1000, 1000)
+        self.controle = g.ControladorGesto(
+            self.mouse, 1000, 1000, atraso_clique=0.0
+        )
+
+    def _pincar(self, inicio, quantidade=3, passo=0.05, permitir_clique=True):
+        gesto = None
+        for indice in range(quantidade):
+            gesto = self.controle.processar(
+                _mao("pinça"),
+                agora=inicio + indice * passo,
+                permitir_clique=permitir_clique,
+            )
+        return gesto
 
     def test_mao_aberta_move_cursor(self):
         gesto = self.controle.processar(_mao("aberta"), agora=1.0)
@@ -153,18 +170,49 @@ class Controlador(unittest.TestCase):
         self.assertEqual(self.mouse.movimentos, [])
 
     def test_pinca_clica_uma_vez_por_transicao(self):
-        self.controle.processar(_mao("pinça"), agora=10.0)
-        self.controle.processar(_mao("pinça"), agora=10.1)
+        self._pincar(10.0)
         self.assertEqual(self.mouse.cliques, 1)
-        self.controle.processar(_mao("aberta"), agora=10.2)
-        self.controle.processar(_mao("pinça"), agora=10.3)
+        self._pincar(10.2)
         self.assertEqual(self.mouse.cliques, 1)
         self.controle.processar(_mao("aberta"), agora=10.4)
-        self.controle.processar(_mao("pinça"), agora=10.5)
+        self._pincar(10.5)
         self.assertEqual(self.mouse.cliques, 2)
+        self.controle.processar(_mao("aberta"), agora=11.0)
+        self._pincar(11.1)
+        self.assertEqual(self.mouse.cliques, 3)
+
+    def test_pinca_curta_nao_clica(self):
+        self._pincar(10.0, quantidade=2)
+        self.assertEqual(self.mouse.cliques, 0)
+        self.controle.processar(_mao("aberta"), agora=10.2)
+        self._pincar(10.3, quantidade=1)
+        self.assertEqual(self.mouse.cliques, 0)
+
+    def test_repinca_rapida_respeita_intervalo(self):
+        self._pincar(10.0)
+        self.controle.processar(_mao("aberta"), agora=10.2)
+        self._pincar(10.25)
+        self.assertEqual(self.mouse.cliques, 1)
 
     def test_sem_clique_nao_clica(self):
-        self.controle.processar(_mao("pinça"), agora=10.0, permitir_clique=False)
+        self._pincar(10.0, permitir_clique=False)
+        self.assertEqual(self.mouse.cliques, 0)
+
+    def test_atraso_inicial_bloqueia_clique(self):
+        self.controle.atraso_clique = 1.0
+        self.controle.inicio = None
+        self._pincar(0.0, passo=0.05)
+        self.assertEqual(self.mouse.cliques, 0)
+        self.controle.processar(_mao("aberta"), agora=0.2)
+        self._pincar(1.1)
+        self.assertEqual(self.mouse.cliques, 1)
+
+    def test_neutro_nao_move(self):
+        self.controle.processar(_mao("aberta"), agora=1.0)
+        antes = len(self.mouse.movimentos)
+        gesto = self.controle.processar(_mao("neutro"), agora=1.1)
+        self.assertEqual(gesto, "neutro")
+        self.assertEqual(len(self.mouse.movimentos), antes)
         self.assertEqual(self.mouse.cliques, 0)
 
     def test_punho_pausa_movimento_e_clique(self):
@@ -176,9 +224,10 @@ class Controlador(unittest.TestCase):
         self.assertEqual(self.mouse.cliques, 0)
 
     def test_punho_cancela_pinca_em_andamento(self):
-        self.controle.processar(_mao("pinça"), agora=1.0)
-        self.controle.processar(_mao("punho"), agora=1.1)
-        self.controle.processar(_mao("pinça"), agora=1.6)
+        self._pincar(10.0)
+        self.assertEqual(self.mouse.cliques, 1)
+        self.controle.processar(_mao("punho"), agora=10.2)
+        self._pincar(10.5)
         self.assertEqual(self.mouse.cliques, 2)
 
     def test_redimensionar_tela(self):
@@ -487,7 +536,46 @@ class DetectorECamera(unittest.TestCase):
 
         with patch.dict(sys.modules, {"cv2": Cv2()}):
             with self.assertRaises(RuntimeError):
-                g.abrir_camera(0)
+                g.abrir_camera(0, tentativas=1)
+
+    def test_abrir_camera_tenta_de_novo_quando_ocupada(self):
+        chamadas = []
+
+        class Captura:
+            def __init__(self, aberta):
+                self.aberta = aberta
+                self.released = False
+                self.props = {}
+
+            def isOpened(self):
+                return self.aberta
+
+            def release(self):
+                self.released = True
+
+            def set(self, chave, valor):
+                self.props[chave] = valor
+
+        abertas = [Captura(False), Captura(True)]
+
+        class Cv2:
+            CAP_PROP_FRAME_WIDTH = 3
+            CAP_PROP_FRAME_HEIGHT = 4
+
+            def VideoCapture(self, indice, backend=0):
+                chamadas.append(indice)
+                return abertas[len(chamadas) - 1]
+
+        with patch.dict(sys.modules, {"cv2": Cv2()}), patch(
+            "jarvis.gestos_globais.time.sleep"
+        ) as dormir:
+            captura = g.abrir_camera(0, tentativas=3, pausa=0.2)
+        self.assertTrue(captura.aberta)
+        self.assertTrue(abertas[0].released)
+        self.assertEqual(chamadas, [0, 0])
+        dormir.assert_called_once_with(0.2)
+        self.assertEqual(captura.props[3], 640)
+        self.assertEqual(captura.props[4], 480)
 
 
 class Execucao(unittest.TestCase):

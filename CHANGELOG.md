@@ -21,11 +21,16 @@ O formato segue, de forma simplificada, o Keep a Changelog.
   automático por RMS com teto de pico (sem amplificar silêncio), piso de ruído
   adaptativo para fala e barge-in, e normalização por RMS da frase antes do
   Whisper. `JARVIS_MIC` permite forçar um microfone pelo nome.
+- **Gestos mais seguros** (HUD e controle global): punho é reconhecido antes da
+  pinça para o polegar não disparar clique ao fechar a mão, a pinça só clica
+  depois de três quadros seguidos, há um segundo de carência ao mostrar a mão
+  e o gesto neutro não move mais o cursor. A câmera tenta abrir de novo por
+  alguns segundos quando outro programa acabou de liberá-la.
 
 ### Alterado
 
 - Versão do projeto para 1.3.0; captura da HUD atualizada com o novo botão.
-- Testes sobem de 294 para 366, com cobertura de 86% mantida.
+- Testes sobem de 294 para 372, com cobertura de 86% mantida.
 
 ## [1.2.0] - 2026-12-14
 

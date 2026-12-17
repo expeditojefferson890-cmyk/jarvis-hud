@@ -33,6 +33,7 @@ let ativo = false;
 let lacoAtual = 0;
 let ultimoTempoVideo = -1;
 let pincaAnterior = false;
+let framesPinca = 0;
 let ultimoClique = 0;
 let alvoAnterior = null;
 let totalCliques = 0;
@@ -66,12 +67,14 @@ export function classificar(pontos) {
   const palma = centroPalma(pontos);
   const escala = Math.max(0.001, distancia(pontos[0], pontos[9]));
 
-  if (distancia(pontos[4], pontos[8]) < escala * 0.45) return "pinça";
-
+  // Punho antes da pinça: ao fechar a mão o polegar passa perto do indicador
+  // e, sem essa ordem, o fechamento viraria um clique acidental.
   const fechados = [8, 12, 16, 20].filter(
     (id) => distancia(pontos[id], palma) < escala * 0.85
   ).length;
   if (fechados >= 4) return "punho";
+
+  if (distancia(pontos[4], pontos[8]) < escala * 0.45) return "pinça";
 
   const dedos = [
     [8, 6],
@@ -181,6 +184,7 @@ function atualizarPainel(resultado, agora) {
     campoGesto.textContent = "—";
     cursor.hidden = true;
     pincaAnterior = false;
+    framesPinca = 0;
     window.zoomGesto = 1;
     if (alvoAnterior) {
       alvoAnterior.classList.remove("gesto-alvo");
@@ -191,6 +195,7 @@ function atualizarPainel(resultado, agora) {
   }
 
   const gesto = classificar(maos[0]);
+  framesPinca = gesto === "pinça" ? framesPinca + 1 : 0;
   campoGesto.textContent = gesto.toUpperCase();
   status.textContent = "MÃO DETECTADA · " + gesto.toUpperCase();
   desenharMao(maos[0]);
@@ -204,8 +209,9 @@ function atualizarPainel(resultado, agora) {
     window.zoomGesto = 1;
   }
 
-  // Punho para tudo: esconde o cursor e nao clica.
-  if (gesto === "punho") {
+  // Punho para tudo: esconde o cursor e nao clica. Neutro tambem nao move,
+  // para a mao relaxada nao puxar o cursor para cima do punho.
+  if (gesto === "punho" || gesto === "neutro") {
     cursor.hidden = true;
     pincaAnterior = false;
     if (alvoAnterior) {
@@ -218,7 +224,8 @@ function atualizarPainel(resultado, agora) {
   const posicao = atualizarCursor(maos[0], gesto);
   marcarAlvo(posicao.x, posicao.y);
 
-  const pinca = gesto === "pinça";
+  // Pinça confirmada por 3 quadros seguidos evita clique ao fechar a mao.
+  const pinca = gesto === "pinça" && framesPinca >= 3;
   if (pinca && !pincaAnterior && agora - ultimoClique > 450) {
     ultimoClique = agora;
     clicar(posicao.x, posicao.y);

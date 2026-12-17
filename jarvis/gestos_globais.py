@@ -26,8 +26,10 @@ CAMINHO_MODELO = os.path.join(PASTA_GESTOS, "hand_landmarker.task")
 
 ZONA_X = (0.12, 0.88)
 ZONA_Y = (0.10, 0.90)
-SUAVIZACAO = 0.32
+SUAVIZACAO = 0.42
 INTERVALO_CLIQUE = 0.45
+FRAMES_PINCA = 3
+ATRASO_CLIQUE = 1.0
 
 VK_CONTROL = 0x11
 VK_ALT = 0x12
@@ -66,15 +68,17 @@ def classificar(pontos):
     palma = centro_palma(pontos)
     escala = max(0.001, distancia(pontos[0], pontos[9]))
 
-    if distancia(pontos[4], pontos[8]) < escala * 0.45:
-        return "pinça"
-
+    # O punho vem antes da pinca: ao fechar a mao o polegar passa perto do
+    # indicador e, sem essa ordem, o fechamento viraria um clique acidental.
     fechados = 0
     for indice in (8, 12, 16, 20):
         if distancia(pontos[indice], palma) < escala * 0.85:
             fechados += 1
     if fechados >= 4:
         return "punho"
+
+    if distancia(pontos[4], pontos[8]) < escala * 0.45:
+        return "pinça"
 
     estendidos = 0
     for ponta, meio in ((8, 6), (12, 10), (16, 14), (20, 18)):
@@ -126,14 +130,18 @@ class ControladorGesto:
         altura,
         suavizacao=SUAVIZACAO,
         intervalo_clique=INTERVALO_CLIQUE,
+        atraso_clique=ATRASO_CLIQUE,
     ):
         self.mouse = mouse
         self.largura = largura
         self.altura = altura
         self.suavizacao = suavizacao
         self.intervalo_clique = intervalo_clique
+        self.atraso_clique = atraso_clique
         self.suave = None
         self.pinca_anterior = False
+        self.frames_pinca = 0
+        self.inicio = None
         self.ultimo_clique = -1e9
         self.cliques = 0
 
@@ -144,9 +152,17 @@ class ControladorGesto:
     def processar(self, pontos, agora, permitir_clique=True):
         if not pontos or len(pontos) < 21:
             self.pinca_anterior = False
+            self.frames_pinca = 0
             return None
+        if self.inicio is None:
+            self.inicio = agora
         gesto = classificar(pontos)
-        if gesto == "punho":
+        pinca = gesto == "pinça"
+        self.frames_pinca = self.frames_pinca + 1 if pinca else 0
+
+        # Punho pausa tudo; neutro nao move, para a mao relaxada nao puxar o
+        # cursor para cima do proprio punho.
+        if gesto in ("punho", "neutro"):
             self.pinca_anterior = False
             return gesto
 
@@ -158,12 +174,20 @@ class ControladorGesto:
         x, y = mapear_para_tela(self.suave[0], self.suave[1], self.largura, self.altura)
         self.mouse.mover(x, y)
 
-        if permitir_clique and gesto == "pinça":
-            if not self.pinca_anterior and agora - self.ultimo_clique >= self.intervalo_clique:
-                self.ultimo_clique = agora
-                self.cliques += 1
-                self.mouse.clicar()
-        self.pinca_anterior = gesto == "pinça"
+        # A pinca so clica depois de alguns quadros seguidos: um fechamento
+        # rapido de mao nao chega a virar clique.
+        confirmada = pinca and self.frames_pinca >= FRAMES_PINCA
+        if (
+            permitir_clique
+            and confirmada
+            and not self.pinca_anterior
+            and agora - self.ultimo_clique >= self.intervalo_clique
+            and agora - self.inicio >= self.atraso_clique
+        ):
+            self.ultimo_clique = agora
+            self.cliques += 1
+            self.mouse.clicar()
+        self.pinca_anterior = confirmada
         return gesto
 
 
@@ -259,22 +283,26 @@ def criar_detector(caminho_modelo=CAMINHO_MODELO):
     return vision.HandLandmarker.create_from_options(opcoes)
 
 
-def abrir_camera(indice=0):
+def abrir_camera(indice=0, tentativas=4, pausa=0.4):
+    """Abre a webcam, tentando de novo enquanto outro programa a libera."""
     import cv2
 
     backend = getattr(cv2, "CAP_DSHOW", 0)
-    captura = cv2.VideoCapture(indice, backend) if backend else cv2.VideoCapture(indice)
-    if not captura.isOpened() and backend:
-        captura.release()
-        captura = cv2.VideoCapture(indice)
-    if not captura.isOpened():
-        captura.release()
-        raise RuntimeError(
-            f"Nao consegui abrir a camera {indice}. Verifique se outro programa esta usando."
-        )
-    captura.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
-    captura.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
-    return captura
+    total = max(1, int(tentativas))
+    for tentativa in range(total):
+        capturas = [cv2.VideoCapture(indice, backend)] if backend else []
+        capturas.append(cv2.VideoCapture(indice))
+        for captura in capturas:
+            if captura.isOpened():
+                captura.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
+                captura.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
+                return captura
+            captura.release()
+        if tentativa + 1 < total:
+            time.sleep(pausa)
+    raise RuntimeError(
+        f"Nao consegui abrir a camera {indice}. Verifique se outro programa esta usando."
+    )
 
 
 def executar(camera=0, sem_clique=False, janela=False, pai_pid=0):

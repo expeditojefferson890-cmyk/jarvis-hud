@@ -4,7 +4,7 @@
 
 **Assistente pessoal local com voz, HUD reativa e ferramentas reais: Gmail, notícias e um agente de código.**
 
-![Testes](https://img.shields.io/badge/testes-366%20passando-brightgreen)
+![Testes](https://img.shields.io/badge/testes-372%20passando-brightgreen)
 ![Cobertura](https://img.shields.io/badge/cobertura-86%25-brightgreen)
 ![Python](https://img.shields.io/badge/python-3.12-blue)
 ![Plataforma](https://img.shields.io/badge/plataforma-Windows-0078D6)
@@ -41,7 +41,7 @@ pip install -r requirements-gestos.txt
 
 O controle global roda em processo separado, lê a webcam localmente com o mesmo modelo `hand_landmarker.task` e move o mouse do Windows por `ctypes`: mão aberta ou indicador movem, pinça clica e punho pausa. **Ctrl+Alt+Q** encerra o controle a qualquer momento; fechar a HUD também encerra o processo. A câmera é exclusiva: ligar o controle global desliga a prévia da HUD e vice-versa.
 
-Se o Windows bloquear o clique onde o cursor está, a pausa é o punho. A câmera só é aberta quando o controle global é iniciado explicitamente, nenhum quadro é gravado e nada sai da máquina.
+Se o Windows bloquear o clique onde o cursor está, a pausa é o punho. Para evitar cliques acidentais, o punho tem prioridade sobre a pinça, a pinça precisa ficar firme por três quadros seguidos, o primeiro segundo de mão detectada é ignorado para cliques e o gesto neutro não move o cursor. A câmera só é aberta quando o controle global é iniciado explicitamente, nenhum quadro é gravado e nada sai da máquina.
 
 ## Ouvido e microfone
 
@@ -108,7 +108,7 @@ Detalhes e riscos residuais em [SECURITY.md](SECURITY.md).
 ## Qualidade
 
 ```powershell
-python -m unittest discover -s tests -v      # 366 testes
+python -m unittest discover -s tests -v      # 372 testes
 python -m coverage run --source=jarvis -m unittest discover -s tests
 python -m coverage report                    # 86%
 python -m ruff check .                       # lint e imports
